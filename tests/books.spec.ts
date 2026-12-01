@@ -4,6 +4,81 @@ import type { Book } from '../src/tracker/books.js';
 
 const makeBook = (id: string, patch: Partial<Book> = {}): Book => ({ id, title: id, author: 'Writer', series: '', genre: 'Fantasy', fictionType: 'Fiction', read: true, rating: '', summary: '', ...patch });
 
+for (const width of [320, 1440]) {
+  test(`reading logs count distinct dates and persist at ${width}px`, async ({ page }) => {
+    const state = tracker.emptyState();
+    state.books = [makeBook('Example')];
+    await page.addInitScript(seed => { if (!localStorage.getItem('mercy-ledger-v1')) localStorage.setItem('mercy-ledger-v1', JSON.stringify(seed)); }, state);
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('http://127.0.0.1:5188');
+    await page.locator('.overview-books').click();
+    const reading = page.getByRole('region', { name: 'Reading tracker' });
+    await reading.getByLabel('Daily target (minutes)').fill('30');
+    await reading.getByRole('button', { name: 'Save target' }).click();
+    const log = async (minutes: string, book?: string) => {
+      await reading.getByRole('button', { name: 'Log reading' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Log reading' });
+      await dialog.getByLabel('Minutes read').fill(minutes);
+      if (book) await dialog.getByLabel('Book (optional)').selectOption(book);
+      await dialog.getByRole('button', { name: 'Save reading' }).click();
+      await expect(dialog).toBeHidden();
+    };
+    await log('10', 'Example');
+    await expect(reading.locator('.readingSummary')).toContainText('Days read1');
+    await expect(reading.locator('.readingSummary')).toContainText('20 min to target');
+    await log('25');
+    await expect(reading.locator('.readingSummary')).toContainText('Days read1');
+    await expect(reading.locator('.readingSummary')).toContainText('Daily target reached');
+    await reading.locator('summary').click();
+    await expect(reading.locator('.readingDay')).toContainText('35 min / 30 min');
+    await expect(reading.locator('.readingDay')).toContainText('Example');
+    await reading.getByLabel('Daily target (minutes)').fill('50');
+    await reading.getByRole('button', { name: 'Save target' }).click();
+    await expect(reading.locator('.readingDay')).toContainText('35 min / 50 min · Below target');
+    await reading.getByRole('button', { name: 'Clear target' }).click();
+    await expect(reading.locator('.readingSummary')).toContainText('Set a daily target');
+    await reading.getByLabel('Daily target (minutes)').fill('30');
+    await reading.getByRole('button', { name: 'Save target' }).click();
+    await reading.getByRole('button', { name: 'Log reading' }).click();
+    const excess = page.getByRole('dialog', { name: 'Log reading' });
+    await excess.getByLabel('Minutes read').fill('1440');
+    await excess.getByRole('button', { name: 'Save reading' }).click();
+    await expect(excess.getByRole('alert')).toContainText('cannot exceed 1440 minutes');
+    await excess.getByRole('button', { name: 'Close' }).click();
+    await reading.getByRole('button', { name: /Edit reading log.*25 minutes/ }).click();
+    const edit = page.getByRole('dialog', { name: 'Edit reading log' });
+    await edit.getByLabel('Minutes read').fill('5');
+    await edit.getByLabel('Date').fill('2020-01-01');
+    await edit.getByRole('button', { name: 'Save reading' }).click();
+    await expect(reading.locator('.readingSummary')).toContainText('Days read2');
+    await expect(reading.locator('.readingSummary')).toContainText('20 min to target');
+    page.once('dialog', dialog => dialog.accept());
+    await reading.getByRole('button', { name: /Delete reading log.*5 minutes/ }).click();
+    await expect(reading.locator('.readingSummary')).toContainText('Days read1');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.reload();
+    await page.locator('.overview-books').click();
+    await expect(reading.locator('.readingSummary')).toContainText('10 min / 30 min');
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('mercy-ledger-v1')!));
+    expect(saved.reading.entries).toHaveLength(1);
+    expect(saved.reading.entries[0].bookId).toBe('Example');
+    expect(saved.books).toHaveLength(1);
+  });
+}
+
+test('reading saves reject stale data without overwriting it', async ({ page }) => {
+  await page.goto('http://127.0.0.1:5188');
+  await page.locator('.overview-books').click();
+  const reading = page.getByRole('region', { name: 'Reading tracker' });
+  await reading.getByRole('button', { name: 'Log reading' }).click();
+  await page.evaluate(() => localStorage.setItem('mercy-ledger-v1', JSON.stringify({ changed: true })));
+  const dialog = page.getByRole('dialog', { name: 'Log reading' });
+  await dialog.getByLabel('Minutes read').fill('15');
+  await dialog.getByRole('button', { name: 'Save reading' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('changed in another tab');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('mercy-ledger-v1')!))).toEqual({ changed: true });
+});
+
 for (const width of [320, 768, 1440]) {
   test(`library and rating statistics are grouped and responsive at ${width}px`, async ({ page }) => {
     const state = tracker.emptyState();
@@ -19,16 +94,17 @@ for (const width of [320, 768, 1440]) {
     await page.goto('http://127.0.0.1:5188');
     await page.locator('.overview-books').click();
     const library = page.getByRole('region', { name: 'Library statistics' });
+    await expect(library.locator('.bookStatHint')).toHaveText("Favorite genre counts Liked and Really Liked ratings, regardless of read status. The dashboard's most-read genre counts books marked read.");
     const ratingsPanel = page.getByRole('region', { name: 'Ratings statistics' });
     const recommendations = page.getByRole('region', { name: 'Find your next read' });
-    await expect(page.locator('.bookOverview > .card')).toHaveCount(3);
+    await expect(page.locator('.bookOverview > .card')).toHaveCount(4);
     const buttons = recommendations.locator('.bookActions button');
     const firstButton = (await buttons.nth(0).boundingBox())!;
     const secondButton = (await buttons.nth(1).boundingBox())!;
     expect(Math.abs(firstButton.width - secondButton.width)).toBeLessThan(1);
     for (const button of await buttons.all()) {
-      await expect(button).toHaveCSS('background-color', 'rgb(215, 165, 224)');
-      await expect(button).toHaveCSS('color', 'rgb(39, 17, 45)');
+      await expect(button).toHaveCSS('background-color', 'rgb(255, 138, 0)');
+      await expect(button).toHaveCSS('color', 'rgb(23, 17, 11)');
     }
     for (const [label, value] of [['Total Books', '5'], ['Books Read', '3'], ['Books Unread', '2'], ['Favorite Genre', 'Fantasy']]) {
       await expect(library.locator('.bookStat').filter({ hasText: label }).locator('dd')).toHaveText(value);
@@ -47,6 +123,9 @@ for (const width of [320, 768, 1440]) {
       expect(recommendationBounds!.y).toBeGreaterThanOrEqual(ratingBounds!.y + ratingBounds!.height);
     }
     if (width === 1440) {
+      const readingBounds = (await page.getByRole('region', { name: 'Reading tracker' }).boundingBox())!;
+      expect(readingBounds.width).toBeLessThan(400);
+      expect(Math.abs(readingBounds.y - libraryBounds!.y)).toBeLessThan(2);
       expect(Math.abs(ratingBounds!.y - libraryBounds!.y)).toBeLessThan(2);
       expect(Math.abs(recommendationBounds!.y - libraryBounds!.y)).toBeLessThan(2);
       expect(recommendationBounds!.x).toBeGreaterThanOrEqual(ratingBounds!.x + ratingBounds!.width);

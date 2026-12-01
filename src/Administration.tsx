@@ -1,11 +1,12 @@
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import ImportData from './ImportData';
 import LowBalanceThresholdInput from './LowBalanceThresholdInput';
 import type { IncomeHistoryData } from './types';
 import { parseSalaryHistoryBackup, SALARY_BACKUP_APP } from './salaryHistoryBackup';
 import tracker from './tracker/tracker.js';
 import type { TrackerBackupHandle } from './TrackerHost';
+import { themePresets, type ThemePreference } from './themePresets';
 
 export interface BackupData {
   incomes: any[];
@@ -61,6 +62,8 @@ function validateFullBudget(data: Record<string, unknown>) {
 }
 
 export default function Administration({
+  themePreference,
+  onApplyTheme,
   setBackground,
   BACKGROUNDS,
   addIncomes,
@@ -76,6 +79,8 @@ export default function Administration({
   salaryImportReady,
   trackerBackup,
 }: {
+  themePreference: ThemePreference;
+  onApplyTheme: (id: string) => void;
   background: string;
   setBackground: (bg: string) => void;
   BACKGROUNDS: Record<string, string>;
@@ -94,6 +99,8 @@ export default function Administration({
 }) {
   // Visual feedback for destructive/success actions
   const [successMsg, setSuccessMsg] = useState('');
+  const [selectedTheme, setSelectedTheme] = useState(themePreference.id);
+  useEffect(() => setSelectedTheme(themePreference.id), [themePreference.id]);
   const [backupMsg, setBackupMsg] = useState<{ text: string; error?: boolean } | null>(null);
   const [salaryBackupMsg, setSalaryBackupMsg] = useState<{ text: string; error?: boolean } | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
@@ -230,6 +237,22 @@ export default function Administration({
   };
   return (
     <div className="adminPage">
+      <section className="admin-section card" aria-labelledby="admin-theme-title">
+        <h2 className="admin-section-title" id="admin-theme-title">Appearance</h2>
+        <p>Choose a theme for this browser. Theme preferences are not synced or included in backups.</p>
+        <label className="adminThemeLabel" htmlFor="theme-preset">Theme</label>
+        <div className="adminThemeControls">
+          <select id="theme-preset" className="admin-select" value={selectedTheme} onChange={event => {
+            const preset = themePresets.find(item => item.id === event.target.value);
+            if (preset) setSelectedTheme(preset.id);
+          }}>
+            {themePresets.map(preset => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
+          </select>
+          <button type="button" className="admin-btn" onClick={() => onApplyTheme(selectedTheme)}>Apply theme</button>
+        </div>
+        <p className="adminThemeDescription">{themePresets.find(preset => preset.id === selectedTheme)?.description}</p>
+        {themePreference.notice && <div role="alert" className="admin-error">{themePreference.notice}</div>}
+      </section>
       <section className="admin-section card" aria-labelledby="admin-salary-title">
         <h2 className="admin-section-title" id="admin-salary-title">Salary History Transfer</h2>
         <p>Export salary entries and annual goals only, or import them without replacing budget or transaction data. Import replaces existing salary history and goals.</p>

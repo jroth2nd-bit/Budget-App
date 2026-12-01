@@ -1,7 +1,9 @@
 import { validateWeightData } from "./weight.js";
-import { validateBooks } from "./books.js";
+import { validateBooks, validateReadingData } from "./books.js";
 import { validateStoicData } from "./stoic.js";
 import { validateBjjJournal } from "./bjjJournalData.js";
+import { validateIdeas } from "./ideas.js";
+import { validateChores } from "./chores.js";
 
 const MercyTracker = (function () {
   "use strict";
@@ -45,11 +47,11 @@ const MercyTracker = (function () {
     }
     const emptyBattle = () => ({ points: 0, battles: 0, energy: 0, minutes: 0, seconds: 0 });
     const summonPlans = Object.fromEntries(Object.entries(summonTypes).map(([kind, types]) => [kind, Object.fromEntries(types.map(type => [type, { pulls: 0, points: 0 }]))]));
-    return { version: 20, starting, entries: [], current: { shards: {}, souls: {} }, soulInventory: { mortalStones: 0, mortalCoins: 0, immortalStones: 0, immortalCoins: 0, eternalStones: 0, eternalCoins: 0 }, battlePlans: { event: emptyBattle(), tournament: emptyBattle() }, summonPlans, clanBoss: [], champions: [], bjj: { belt: "Blue", stripes: 1, skills: [], trackedSkillIds: [], blackLotusSkillIds: [], classNotes: [], rollNotes: [] }, weight: { plans: [], weighIns: [] }, books: [], stoic: { entries: [], activeModuleId: "temperance", generated: [] } };
+    return { version: 25, starting, entries: [], current: { shards: {}, souls: {} }, soulInventory: { mortalStones: 0, mortalCoins: 0, immortalStones: 0, immortalCoins: 0, eternalStones: 0, eternalCoins: 0 }, battlePlans: { event: emptyBattle(), tournament: emptyBattle() }, summonPlans, clanBoss: [], champions: [], bjj: { belt: "Blue", stripes: 1, skills: [], trackedSkillIds: [], blackLotusSkillIds: [], classNotes: [], rollNotes: [], dailySkillReview: { lastResetDate: null, reviewedSkillIds: [] } }, weight: { plans: [], weighIns: [] }, books: [], reading: { dailyGoal: null, entries: [] }, ideas: [], chores: [], stoic: { entries: [], activeModuleId: "temperance", generated: [] } };
   }
 
   function validateState(data) {
-    if (!data || typeof data !== "object" || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].includes(data.version) || !data.starting || !Array.isArray(data.entries)) throw new Error("Not a valid tracker backup (version 1 through 20 required).");
+    if (!data || typeof data !== "object" || !Number.isInteger(data.version) || data.version < 1 || data.version > 25 || !data.starting || !Array.isArray(data.entries)) throw new Error("Not a valid tracker backup (version 1 through 25 required).");
     const clean = emptyState();
     for (const [source, rarities] of Object.entries(rules)) {
       if (source === "Remnant" && data.version < 4) continue;
@@ -150,9 +152,18 @@ const MercyTracker = (function () {
         return valid;
       }) };
       if (data.version >= 19) Object.assign(clean.bjj, validateBjjJournal(data.bjj, skillIds, data.version < 20));
+      if (data.version >= 25) {
+        const review = data.bjj.dailySkillReview;
+        if (review && typeof review === "object" && (!review.lastResetDate || typeof review.lastResetDate === "string") && Array.isArray(review.reviewedSkillIds)) {
+          clean.bjj.dailySkillReview = { lastResetDate: review.lastResetDate, reviewedSkillIds: review.reviewedSkillIds };
+        }
+      }
     }
     if (data.version >= 15) clean.weight = validateWeightData(data.weight);
     if (data.version >= 16) clean.books = validateBooks(data.books);
+    if (data.version >= 21) clean.reading = validateReadingData(data.reading, clean.books);
+    if (data.version >= 22) clean.ideas = validateIdeas(data.ideas);
+    if (data.version >= 23) clean.chores = validateChores(data.chores, data.version < 24);
     if (data.version >= 17) clean.stoic = validateStoicData(data.stoic, data.version === 17);
     return clean;
   }
@@ -386,7 +397,55 @@ const MercyTracker = (function () {
     };
   }
 
-  return { rules, shardResults, soulResults, summonTypes, clanDifficulties, clanRewards, buildFields, buildStatuses, bjjBelts, bjjTypes, bjjPositions, emptyState, validateState, validateBjjSkill, bjjConfidence, bjjLearningPriorities, validateChampion, buildCompletion, validateClanRecord, clanSummary, clanRewardSeries, calculate, nextChance, mercyActive, battleProjection, summonRowPoints, summonProjection, soulCoinProjection };
+  function getTodaySkillReview(bjj, today) {
+    const reviewableTypes = new Set(["Submission", "Escape", "Sweep", "Takedown"]);
+    const blackLotusIds = new Set(bjj.blackLotusSkillIds || []);
+    const review = bjj.dailySkillReview || { lastResetDate: null, reviewedSkillIds: [] };
+    
+    if (review.lastResetDate !== today && review.reviewedSkillIds.length > 0) {
+      const allReviewableSkills = bjj.skills.filter(s => reviewableTypes.has(s.type));
+      if (review.reviewedSkillIds.length >= allReviewableSkills.length) {
+        review.lastResetDate = today;
+        review.reviewedSkillIds = [];
+      }
+    }
+    
+    const reviewed = new Set(review.reviewedSkillIds || []);
+    const candidates = bjj.skills.filter(s => reviewableTypes.has(s.type) && !reviewed.has(s.id));
+    
+    if (candidates.length === 0) return null;
+    
+    candidates.sort((a, b) => {
+      const aIsBlackLotus = blackLotusIds.has(a.id);
+      const bIsBlackLotus = blackLotusIds.has(b.id);
+      if (aIsBlackLotus !== bIsBlackLotus) return bIsBlackLotus ? 1 : -1;
+      return a.name.localeCompare(b.name);
+    });
+    
+    return candidates[0];
+  }
+
+  function markSkillReviewedToday(bjj, skillId, today) {
+    const review = bjj.dailySkillReview || { lastResetDate: null, reviewedSkillIds: [] };
+    if (review.lastResetDate !== today) {
+      review.lastResetDate = today;
+      review.reviewedSkillIds = [];
+    }
+    if (!review.reviewedSkillIds.includes(skillId)) {
+      review.reviewedSkillIds.push(skillId);
+    }
+    return { ...bjj, dailySkillReview: review };
+  }
+
+  function getBjjReviewProgress(bjj, today) {
+    const reviewableTypes = new Set(["Submission", "Escape", "Sweep", "Takedown"]);
+    const review = bjj.dailySkillReview || { lastResetDate: null, reviewedSkillIds: [] };
+    const total = bjj.skills.filter(s => reviewableTypes.has(s.type)).length;
+    const reviewed = review.lastResetDate === today ? review.reviewedSkillIds.length : 0;
+    return { reviewed, total };
+  }
+
+  return { rules, shardResults, soulResults, summonTypes, clanDifficulties, clanRewards, buildFields, buildStatuses, bjjBelts, bjjTypes, bjjPositions, emptyState, validateState, validateBjjSkill, bjjConfidence, bjjLearningPriorities, validateChampion, buildCompletion, validateClanRecord, clanSummary, clanRewardSeries, calculate, nextChance, mercyActive, battleProjection, summonRowPoints, summonProjection, soulCoinProjection, getTodaySkillReview, markSkillReviewedToday, getBjjReviewProgress };
 })();
 
 export default MercyTracker;

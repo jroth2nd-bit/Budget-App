@@ -77,11 +77,11 @@ export default function DotDayList({ incomes, expenses, postedMap, onPostedChang
     <div className="dotList">
       {next10.length === 0 && <div className="dotEmpty">{hasPayPeriod ? 'No transactions in this pay period' : 'No upcoming transactions'}</div>}
       {next10.map(tx => (
-        <label key={tx.id} className={`dotRow ${tx.type}${tx.pastDue ? ' pastDue' : ''}${tx.posted ? ' isPosted' : ''}`}>
+        <label key={tx.id} className={`dotRow ${tx.type}${tx.pastDue && !tx.posted ? ' pastDue' : ''}${tx.posted ? ' isPosted' : ''}`}>
           <input type="checkbox" checked={tx.posted} onChange={() => onPostedChange(tx.id)} />
           <span className="dotMain">
             <span className="dotName">{tx.name}</span>
-            <span className="dotDate">{new Date(`${dateKey(tx.date)}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}{tx.pastDue && <span className="pastDueTag"> · Past due</span>}</span>
+            <span className="dotDate">{new Date(`${dateKey(tx.date)}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}{tx.posted ? <span> · Posted</span> : tx.pastDue && <span className="pastDueTag"> · Past due</span>}</span>
           </span>
           <span className="dotAmt">{tx.type === 'expense' ? '-' : '+'}${tx.amount.toFixed(2)}</span>
         </label>

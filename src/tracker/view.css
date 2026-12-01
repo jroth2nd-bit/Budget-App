@@ -1,9 +1,8 @@
 :host { display: block; min-width: 0; background: transparent; }
-.tracker-surface { background: transparent; color: #edf5ef; }
+.tracker-surface { background: transparent; color: var(--text); }
 .mercy-theme .eyebrow { color: var(--waypoint-mercy); }
-.mercy-theme .compact-panel:not(.soul-panel) { background: #1c1517; border-color: #54363c; }
-.mercy-theme .button-primary { background: var(--waypoint-mercy); color: #300e14; }
-.mercy-theme .button-primary:hover { background: #ffb4bc; }
+.mercy-theme .button-primary { background: var(--waypoint-mercy); color: var(--accent-ink); }
+.mercy-theme .button-primary:hover { background: var(--waypoint-mercy); filter: brightness(1.08); }
 .mercy-theme .button-quiet:hover { border-color: var(--waypoint-mercy); }
 .mercy-theme input:focus, .mercy-theme select:focus, .mercy-theme textarea:focus { outline-color: var(--waypoint-mercy); }
 .shell { max-width: none; margin: 0; padding: 0; }
@@ -15,6 +14,65 @@
 .build-page { padding-top: 0; }
 .section:first-child:not(.compact-panel) { padding-top: 0; }
 #build-add, #bjj-add { display: none; }
+.tracker-surface h1, .tracker-surface h2, .tracker-surface h3 { font-family: inherit; font-weight: 600; }
+.tracker-surface .compact-panel, .tracker-surface .mercy-card {
+  background: var(--tile-texture), var(--tile-base);
+  border-radius: var(--radius);
+}
+.tracker-surface .eyebrow, .tracker-surface .build-sort-button, .tracker-surface .build-notes-button, .tracker-surface .build-mobile-controls summary { color: var(--accent); }
+.tracker-surface input:not([type="checkbox"]):not([type="radio"]):not(.build-cell-control):not(.bjj-inline-control), .tracker-surface select:not(.build-cell-control):not(.bjj-inline-control), .tracker-surface textarea { background: var(--surface-2); border-color: var(--border-strong); color: var(--text); }
+.tracker-surface input:focus, .tracker-surface select:focus, .tracker-surface textarea:focus, .tracker-surface button:focus-visible, .tracker-surface a:focus-visible { outline-color: var(--accent); }
+.tracker-surface .button-primary { background: var(--accent); color: var(--accent-ink); }
+.tracker-surface .button-quiet { background: var(--surface-2); border-color: var(--border-strong); color: var(--text); }
+.tracker-surface .button-quiet:hover { background: var(--surface-3); border-color: var(--accent); }
+.tracker-surface .points-tabs button { background: var(--surface-2); border-color: var(--border); color: var(--text); }
+.tracker-surface .points-tabs button[aria-selected="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.tracker-surface .battle-result strong, .tracker-surface .summon-total strong { color: var(--accent); }
+.tracker-surface .build-table, .tracker-surface .build-mobile-card, .tracker-surface .battle-plan, .tracker-surface .soul-card { background: var(--surface-2); border-color: var(--border); }
+.tracker-surface #build-dialog, .tracker-surface #build-notes-dialog, .tracker-surface #clan-dialog,
+.tracker-surface #bjj-add-dialog, .tracker-surface #bjj-text-dialog, .tracker-surface #bjj-type-dialog,
+.tracker-surface #bjj-positions-dialog, .tracker-surface #bjj-journal-dialog, .tracker-surface #bjj-review-dialog { background: var(--surface); color: var(--text); border-color: var(--accent); }
+.tracker-surface .bjj-inline-control:not(:focus), .tracker-surface .build-cell-control:not(:focus) { background: transparent; border-color: transparent; }
+.tracker-surface :is(.compact-panel, .mercy-card) {
+  position: relative; isolation: isolate; border: 1px solid transparent;
+  border-radius: 0; background: transparent; box-shadow: none;
+}
+.tracker-surface :is(.compact-panel, .mercy-card)::before,
+.tracker-surface :is(.compact-panel, .mercy-card)::after {
+  content: ""; position: absolute; inset: -1px; pointer-events: none;
+}
+.tracker-surface :is(.compact-panel, .mercy-card)::before {
+  z-index: -2; clip-path: var(--tile-shape);
+  background: linear-gradient(90deg, var(--tile-accent, var(--accent)) 0 70%, transparent 70% 76%, var(--tile-accent, var(--accent)) 76% 88%, transparent 88% 93%, var(--tile-accent, var(--accent)) 93%) 16px 0 / 72px 4px no-repeat,
+    repeating-linear-gradient(110deg, var(--tile-accent, var(--accent)) 0 2px, transparent 2px 6px) right 12px bottom 10px / 32px 5px no-repeat,
+    var(--tile-texture),
+    var(--tile-base);
+}
+.tracker-surface :is(.compact-panel, .mercy-card)::after {
+  z-index: -1; clip-path: var(--tile-outline); background: var(--tile-border, var(--border));
+}
+.tracker-surface .mercy-card { --tile-accent: var(--shard-accent); --tile-border: var(--shard-border); }
+.tracker-surface .mercy-card.card-mercy-legendary { --tile-border: #ffe28a; }
+.tracker-surface .mercy-card.card-mercy-mythical { --tile-border: #ff8c83; }
+.tracker-surface .soul-panel { --tile-accent: #ff8585; --tile-border: #9b4545; }
+.tracker-surface .clan-count, .tracker-surface .clan-metric-total span, .tracker-surface .clan-metric-average span,
+.tracker-surface .clan-metric-projections span, .tracker-surface .clan-metric-empty, .tracker-surface .clan-metric-coverage,
+.tracker-surface .clan-history-row p, .tracker-surface .clan-chart-axis, .tracker-surface .clan-chart-day,
+.tracker-surface .clan-chart-detail, .tracker-surface .clan-table thead th, .tracker-surface .clan-table td::before { color: var(--muted); }
+.tracker-surface .clan-metric, .tracker-surface .clan-chart { background: var(--surface-2); border-color: var(--border); }
+.tracker-surface .clan-metric h3, .tracker-surface .clan-metric-projections strong, .tracker-surface .clan-chart-heading h3 { color: var(--text); }
+.tracker-surface .clan-metric-total strong, .tracker-surface .clan-metric-average strong, .tracker-surface .clan-history summary { color: var(--accent); }
+.tracker-surface .clan-metric-projections > div { background: var(--surface-3); }
+.tracker-surface .clan-metric-values, .tracker-surface .clan-history-row, .tracker-surface .clan-table th, .tracker-surface .clan-table td { border-color: var(--border); }
+.tracker-surface .clan-chart-plot { border-color: var(--border-strong); background: linear-gradient(to top, transparent 49.5%, var(--border) 50%, transparent 50.5%); }
+.tracker-surface .clan-chart-bar { background: var(--accent); }
+.tracker-surface .clan-chart-day:hover .clan-chart-bar { background: #ffad4d; }
+.tracker-surface .clan-table input[type=checkbox] { accent-color: var(--accent); }
+.tracker-surface #clan-dialog { box-shadow: 0 0 24px var(--accent-soft); }
+.tracker-surface :is(.footnote, .section-copy, .section-heading > p, .row-title > span, .counter-line span,
+  .row-detail, .remnant-info, .battle-result span, .clan-count, .clan-metric-total span,
+  .clan-metric-average span, .clan-metric-projections span, .clan-metric-empty, .clan-metric-coverage) { font-size: 12px; }
+.tracker-surface .bjj-priority-info { font-size: 13px; }
 @media (max-width: 1050px) { .shell { padding: 0; } }
 @media (max-width: 650px) {
   .shell { padding: 0; }

@@ -5,6 +5,8 @@ import tracker from './tracker.js';
 import { genres, ratings, rankBooks, scoreBook, type Book, type Genre, type Rating } from './books.js';
 import { catalogBook, catalogPreview, searchCatalog } from './bookCatalog';
 import BookCell from './BookCell';
+import ReadingTracker from './ReadingTracker';
+import type { TrackerState } from './tracker.js';
 import './books.css';
 
 const KEY = 'mercy-ledger-v1';
@@ -16,7 +18,7 @@ const errorText = (error: unknown) => error instanceof Error ? error.message : S
 
 export type BookTrackerHandle = { openAdd(): void };
 
-const BookTracker = forwardRef<BookTrackerHandle, { storage: TrackerStorage; onActionReady: (ready: boolean) => void }>(function BookTracker({ storage, onActionReady }, ref) {
+const BookTracker = forwardRef<BookTrackerHandle, { storage: TrackerStorage; onActionReady: (ready: boolean) => void; dialogOnly?: boolean; onSaved?: (state: TrackerState) => void }>(function BookTracker({ storage, onActionReady, dialogOnly, onSaved }, ref) {
   const [snapshot, setSnapshot] = useState(() => {
     try {
       const raw = storage.getItem(KEY);
@@ -65,21 +67,23 @@ const BookTracker = forwardRef<BookTrackerHandle, { storage: TrackerStorage; onA
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [draft?.title, lookupEnabled]);
 
-  const save = (next: Book[]) => {
+  const saveState = (patch: Partial<Pick<TrackerState, 'books' | 'reading'>>) => {
     if (!snapshot.state) return false;
     try {
       if (storage.getItem(KEY) !== snapshot.raw) throw new Error('Tracker data changed in another tab. Reload before editing.');
-      const state = tracker.validateState({ ...snapshot.state, books: next });
+      const state = tracker.validateState({ ...snapshot.state, ...patch });
       const raw = JSON.stringify(state);
       storage.setItem(KEY, raw);
       setSnapshot({ raw, state, error: '' });
       setError('');
+      onSaved?.(state);
       return true;
     } catch (failure) {
-      setError(`Could not save your library: ${errorText(failure)}`);
+      setError(`Could not save your book tracker: ${errorText(failure)}`);
       return false;
     }
   };
+  const save = (next: Book[]) => saveState({ books: next });
   const update = (book: Book, patch: Partial<Book>) => {
     return save(books.map(item => item.id === book.id ? { ...item, ...patch } : item));
   };
@@ -158,14 +162,31 @@ const BookTracker = forwardRef<BookTrackerHandle, { storage: TrackerStorage; onA
   ];
   const ratingStats: Array<[string, number]> = ratings.map(rating => [rating, books.filter(book => book.rating === rating).length]);
 
+  const addDialog = draft && <FormDialog title="Add Book" onClose={() => { detailRequest.current?.abort(); setDraft(null); setLookupEnabled(false); }}><form onSubmit={submit} className="bookForm">
+    {error && <p role="alert" className="bookError bookFormSummary">{error}</p>}
+    <label>Title<input required maxLength={300} value={draft.title} onChange={event => { detailRequest.current?.abort(); setLookupEnabled(true); setDraft({ ...draft, title: event.target.value }); }} /></label>
+    {(lookup.length > 0 || lookupMessage) && <div className="bookLookup">{lookupMessage && <p role="status">{lookupMessage}</p>}{lookup.map(item => <button key={item.key} type="button" onClick={() => void chooseSuggestion(item)}>{item.title} — {item.author_name?.[0]}</button>)}</div>}
+    <label>Author<input required maxLength={300} value={draft.author} onChange={event => setDraft({ ...draft, author: event.target.value })} /></label>
+    <label>Series<input maxLength={300} value={draft.series} onChange={event => setDraft({ ...draft, series: event.target.value })} /></label>
+    <label>Genre<select value={draft.genre} onChange={event => setDraft({ ...draft, genre: event.target.value as Genre })}>{genres.map(item => <option key={item}>{item}</option>)}</select></label>
+    <label>Fiction / Non-Fiction<select value={draft.fictionType} onChange={event => setDraft({ ...draft, fictionType: event.target.value as Book['fictionType'] })}><option>Fiction</option><option>Non-Fiction</option></select></label>
+    <label>Read<select value={draft.read ? 'Yes' : 'No'} onChange={event => setDraft({ ...draft, read: event.target.value === 'Yes' })}><option>No</option><option>Yes</option></select></label>
+    <label>Rating<select value={draft.rating} onChange={event => setDraft({ ...draft, rating: event.target.value as Rating })}><option value="">Not rated</option>{ratings.map(item => <option key={item}>{item}</option>)}</select></label>
+    <label className="bookFormSummary">Summary<textarea maxLength={4000} value={draft.summary} onChange={event => setDraft({ ...draft, summary: event.target.value })} placeholder="A short description, ideally 1–4 sentences" /></label>
+    <button className="primary" type="submit">Add Book</button>
+  </form></FormDialog>;
+
+  if (dialogOnly) return addDialog;
   return <div className="bookPage">
     {snapshot.error && <p role="alert" className="bookError">{snapshot.error}</p>}
     {error && <p role="alert" className="bookError">{error}</p>}
     {snapshot.state && <>
       <div className="bookOverview">
+        <ReadingTracker reading={snapshot.state.reading} books={books} save={reading => saveState({ reading })} error={error} clearError={() => setError('')} />
         {[{ title: 'Library', stats: libraryStats }, { title: 'Ratings', stats: ratingStats }].map(group => <section className="card bookStatPanel" aria-label={`${group.title} statistics`} key={group.title}>
           <h2>{group.title}</h2>
           <dl className="bookStatGrid">{group.stats.map(([label, value]) => <div className="bookStat" key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+          {group.title === 'Library' && <p className="bookStatHint">Favorite genre counts Liked and Really Liked ratings, regardless of read status. The dashboard's most-read genre counts books marked read.</p>}
         </section>)}
         <section className="card bookRecommendations" aria-labelledby="book-recommendations-title">
           <h2 id="book-recommendations-title">Find your next read</h2>
@@ -206,19 +227,7 @@ const BookTracker = forwardRef<BookTrackerHandle, { storage: TrackerStorage; onA
         </tbody></table></div></>}
       </section>
     </>}
-    {draft && <FormDialog title="Add Book" onClose={() => { detailRequest.current?.abort(); setDraft(null); setLookupEnabled(false); }}><form onSubmit={submit} className="bookForm">
-      {error && <p role="alert" className="bookError bookFormSummary">{error}</p>}
-      <label>Title<input required maxLength={300} value={draft.title} onChange={event => { detailRequest.current?.abort(); setLookupEnabled(true); setDraft({ ...draft, title: event.target.value }); }} /></label>
-      {(lookup.length > 0 || lookupMessage) && <div className="bookLookup">{lookupMessage && <p role="status">{lookupMessage}</p>}{lookup.map(item => <button key={item.key} type="button" onClick={() => void chooseSuggestion(item)}>{item.title} — {item.author_name?.[0]}</button>)}</div>}
-      <label>Author<input required maxLength={300} value={draft.author} onChange={event => setDraft({ ...draft, author: event.target.value })} /></label>
-      <label>Series<input maxLength={300} value={draft.series} onChange={event => setDraft({ ...draft, series: event.target.value })} /></label>
-      <label>Genre<select value={draft.genre} onChange={event => setDraft({ ...draft, genre: event.target.value as Genre })}>{genres.map(item => <option key={item}>{item}</option>)}</select></label>
-      <label>Fiction / Non-Fiction<select value={draft.fictionType} onChange={event => setDraft({ ...draft, fictionType: event.target.value as Book['fictionType'] })}><option>Fiction</option><option>Non-Fiction</option></select></label>
-      <label>Read<select value={draft.read ? 'Yes' : 'No'} onChange={event => setDraft({ ...draft, read: event.target.value === 'Yes' })}><option>No</option><option>Yes</option></select></label>
-      <label>Rating<select value={draft.rating} onChange={event => setDraft({ ...draft, rating: event.target.value as Rating })}><option value="">Not rated</option>{ratings.map(item => <option key={item}>{item}</option>)}</select></label>
-      <label className="bookFormSummary">Summary<textarea maxLength={4000} value={draft.summary} onChange={event => setDraft({ ...draft, summary: event.target.value })} placeholder="A short description, ideally 1–4 sentences" /></label>
-      <button className="primary" type="submit">Add Book</button>
-    </form></FormDialog>}
+    {addDialog}
   </div>;
 });
 

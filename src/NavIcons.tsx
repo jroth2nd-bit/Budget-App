@@ -36,6 +36,12 @@ export const WeightIcon = () => (
 export const BookIcon = () => (
   <svg {...base}><path d="M4 5a3 3 0 0 1 3-2h10a3 3 0 0 1 3 3v15H7a3 3 0 0 1-3-3V5Zm0 13a3 3 0 0 1 3-3h13M8 7h8" /></svg>
 );
+export const IdeaIcon = () => (
+  <svg {...base}><path d="M9 18h6M10 21h4M8 14c-1.6-1.2-2.5-2.9-2.5-4.9a6.5 6.5 0 1 1 13 0c0 2-.9 3.7-2.5 4.9-.7.6-1 1.2-1 2H9c0-.8-.3-1.4-1-2Z" /></svg>
+);
+export const ChoreIcon = () => (
+  <svg {...base}><rect x="4" y="3" width="16" height="18" rx="2" /><path d="m7 8 1.5 1.5L11 7M13 8h4M7 14l1.5 1.5L11 13M13 14h4" /></svg>
+);
 export const StoicIcon = () => (
   <svg {...base}><circle cx="12" cy="12" r="8.5" /><path d="M8 13c1.2-2.6 2.5-3.9 4-3.9s2.8 1.3 4 3.9M9 16h6M12 3.5v2" /></svg>
 );

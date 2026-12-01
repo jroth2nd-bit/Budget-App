@@ -1,13 +1,3 @@
-.appRoot[data-theme="weight"] {
-  --accent: var(--waypoint-weight);
-  --accent-soft: rgba(240, 173, 121, 0.13);
-  --accent-ink: #291609;
-  --active-border: #b97546;
-  --shell-glow: rgba(165, 88, 42, 0.2);
-  --brand-bg: #402619;
-  --brand-border: #b97546;
-}
-
 .weightPage { display: grid; gap: 18px; max-width: 1500px; margin: 0 auto; }
 .weightPage p { color: var(--muted); }
 .weightSectionHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
@@ -30,18 +20,14 @@
 .weightMetric { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 10px 12px; background: var(--surface-2); }
 .weightMetric span, .weightMetric small { color: var(--muted); font-size: .78rem; }
 .weightMetric strong { font-size: 1.05rem; overflow-wrap: anywhere; }
-.weightMetric:nth-child(2), .weightMetric:nth-child(4) { 
-  background: var(--accent-soft); 
-  border: 2px solid var(--accent); 
-  padding: 14px 16px; 
-  grid-column: span 1;
-}
-.weightMetric:nth-child(2) strong, .weightMetric:nth-child(4) strong { 
+.weightMetric:nth-child(2) strong, .weightMetric:nth-child(3) strong {
   font-size: 1.3rem; 
   color: var(--accent); 
   font-weight: 800;
 }
-@container (min-width: 720px) { .weightStats { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@container (min-width: 720px) {
+  .weightStats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 .weightPlanStatus { color: var(--muted); font: 600 .75rem system-ui, sans-serif; text-transform: uppercase; }
 .weightBadge { border-radius: 999px; padding: 5px 10px; font-size: .8rem; font-weight: 700; border: 1px solid currentColor; }
 .weightBadge.on-track { color: #62d8a8; }

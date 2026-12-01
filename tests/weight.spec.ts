@@ -20,7 +20,7 @@ for (const viewport of [{ width: 320, height: 720 }, { width: 390, height: 844 }
     if (mobile) await nav.getByRole('button', { name: 'More' }).click();
     await nav.getByRole('button', { name: 'Weight Tracker' }).click();
     await expect(page.locator('.appRoot')).toHaveAttribute('data-theme', 'weight');
-    await expect(page.locator('.appRoot')).toHaveCSS('--accent', '#f0ad79');
+    await expect(page.locator('.appRoot')).toHaveCSS('--accent', '#ff8a00');
     await expect(page.getByText('Plan your next phase')).toHaveCount(0);
     const actions = page.locator(viewport.width <= 850 ? '.mobilePageAction' : '.desktopPageAction');
     await expect(actions.getByRole('button', { name: 'Start a plan' })).toBeVisible();
@@ -28,19 +28,37 @@ for (const viewport of [{ width: 320, height: 720 }, { width: 390, height: 844 }
     await page.getByRole('button', { name: 'Start a plan', exact: true }).click();
     await page.getByLabel('Starting weight (lb)').fill('180');
     await setEndAfterMonths(page, 1);
+    const plannedEnd = await page.getByLabel('Planned end date').inputValue();
     await page.getByRole('button', { name: 'Save plan' }).click();
     await expect(page.locator('.weightOverview')).toContainText('180.0 lb');
-    await expect(page.locator('.weightMetric')).toHaveCount(10);
+    await expect(page.locator('.weightMetric')).toHaveCount(8);
+    const cells = page.locator('.weightStats .weightMetric');
+    await expect(cells.locator('> span')).toHaveText([
+      'Starting weight', 'Current weight', 'Expected today', 'Target weight',
+      'Difference', 'Days remaining', 'Current monthly pace', 'Target monthly pace',
+    ]);
+    const formattedEnd = new Date(`${plannedEnd}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' });
+    await expect(cells.nth(3)).toContainText(`Planned end: ${formattedEnd}`);
+    const ordinary = cells.first();
+    for (const name of ['Current weight', 'Expected today']) {
+      const metric = cells.filter({ has: page.getByText(name, { exact: true }) });
+      await expect(metric).toHaveCSS('background-color', await ordinary.evaluate(element => getComputedStyle(element).backgroundColor));
+      await expect(metric).toHaveCSS('border-top-width', '0px');
+      await expect(metric).toHaveCSS('padding', await ordinary.evaluate(element => getComputedStyle(element).padding));
+      await expect(metric.locator('strong')).toHaveCSS('color', 'rgb(255, 138, 0)');
+      expect(Number(await metric.locator('strong').evaluate(element => getComputedStyle(element).fontWeight))).toBeGreaterThanOrEqual(700);
+    }
     await expect(page.locator('.weightMetric').filter({ hasText: 'Current monthly pace' })).toContainText('Difference from target pace: —');
     const metrics = await page.locator('.weightStats').evaluate(grid => {
       const bounds = grid.getBoundingClientRect();
       const cells = Array.from(grid.children, child => child.getBoundingClientRect());
       const last = cells[cells.length - 1];
-      return { rightGap: bounds.right - last.right, firstWidth: cells[0].width, minWidth: Math.min(...cells.map(cell => cell.width)) };
+      return { rightGap: bounds.right - last.right, firstWidth: cells[0].width, minWidth: Math.min(...cells.map(cell => cell.width)), columns: getComputedStyle(grid).gridTemplateColumns.split(' ').length, containerWidth: bounds.width };
     });
     expect(metrics.rightGap).toBeLessThanOrEqual(2);
     expect(metrics.minWidth).toBeGreaterThan(110);
     expect(metrics.firstWidth - metrics.minWidth).toBeLessThan(2);
+    expect(metrics.columns).toBe(metrics.containerWidth >= 720 ? 4 : 2);
     await expect(actions.getByRole('button', { name: 'Add weigh-in' })).toBeEnabled();
     await page.getByRole('button', { name: 'Add weigh-in' }).click();
     await page.getByLabel('Weight (lb)', { exact: true }).fill('181');

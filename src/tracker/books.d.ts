@@ -3,6 +3,9 @@ export const ratings: readonly ["Really Liked", "Liked", "Did Not Like", "Did No
 export type Genre = typeof genres[number];
 export type Rating = typeof ratings[number] | '';
 export type Book = { id: string; title: string; author: string; series: string; genre: Genre; fictionType: 'Fiction' | 'Non-Fiction'; read: boolean; rating: Rating; summary: string };
+export type ReadingEntry = { id: string; date: string; minutes: number; bookId: string | null };
+export type ReadingData = { dailyGoal: number | null; entries: ReadingEntry[] };
 export function validateBooks(value: unknown): Book[];
+export function validateReadingData(value: unknown, books: Book[]): ReadingData;
 export function scoreBook(candidate: Book, history: Book[]): { score: number; reason: string };
 export function rankBooks(candidates: Book[], history: Book[]): Array<{ book: Book; score: number; reason: string }>;

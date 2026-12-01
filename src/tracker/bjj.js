@@ -333,9 +333,76 @@ function detailsContent(skill) {
   return content;
 }
 
+function getToday() {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function editSkillDetails(skill) {
+  editingId = skill.id;
+  const dialog = $("bjj-daily-skill-dialog");
+  const title = $("bjj-daily-skill-title");
+  title.textContent = `Edit ${skill.name}`;
+  
+  const content = $("bjj-daily-skill-content");
+  content.replaceChildren();
+  
+  for (const column of columns) {
+    if (column.key !== "name") {
+      const wrapper = node("div");
+      wrapper.append(node("label", "", column.label.toUpperCase()), control(skill, column.key));
+      content.append(wrapper);
+    }
+  }
+  
+  dialog.showModal();
+}
+
+function renderDailyReview() {
+  const today = getToday();
+  const content = $("bjj-daily-review-content");
+  content.replaceChildren();
+  
+  const skill = T.getTodaySkillReview(state.bjj, today);
+  if (!skill) {
+    const empty = node("div", "bjj-daily-review-empty");
+    empty.textContent = "All skills reviewed! Complete rotation will reset at midnight.";
+    content.append(empty);
+    return;
+  }
+  
+  const { reviewed, total } = T.getBjjReviewProgress(state.bjj, today);
+  
+  const card = node("div", "bjj-daily-review-card");
+  const skillInfo = node("div", "bjj-daily-review-skill");
+  
+  const skillNameButton = node("button", "bjj-daily-review-skill-name");
+  skillNameButton.type = "button";
+  skillNameButton.textContent = skill.name;
+  skillNameButton.title = "Click to edit skill details";
+  skillNameButton.addEventListener("click", () => {
+    editSkillDetails(skill);
+  });
+  skillInfo.append(skillNameButton);
+  
+  skillInfo.append(node("div", "bjj-daily-review-skill-type", skill.type));
+  skillInfo.append(node("div", "bjj-daily-review-progress", `Progress: ${reviewed + 1} of ${total} skills reviewed`));
+  card.append(skillInfo);
+  
+  const reviewButton = node("button", "bjj-daily-review-button", "Reviewed");
+  reviewButton.addEventListener("click", () => {
+    if (!save(T.markSkillReviewedToday(state.bjj, skill.id, today))) return;
+    renderDailyReview();
+  });
+  card.append(reviewButton);
+  
+  content.append(card);
+}
+
 function render() {
   document.body.dataset.belt = state.bjj.belt.toLowerCase();
   onBeltChange(document.body.dataset.belt);
+  renderDailyReview();
   const typeFilter = document.querySelector('[data-bjj-filter="type"]');
   if (typeFilter) {
     const types = [...T.bjjTypes];
@@ -395,29 +462,19 @@ function render() {
     priorityContent.append(empty);
   }
   else {
+    const container = node("div", "compact-panel");
+    const heading = node("p", "eyebrow", "Learning priorities");
     const list = node("ul", "bjj-priorities-list");
-    for (const { skill, confidence } of priorities) {
-      const item = node("li", "compact-panel bjj-priority-card");
-      const heading = node("div", "bjj-priority-heading");
-      heading.append(node("strong", "", skill.name));
-      if (skill.workOnNext) heading.append(node("span", "bjj-priority-focus", "Focus"));
-      if (state.bjj.blackLotusSkillIds.includes(skill.id)) heading.append(node("span", "bjj-lesson-tag", "Black Lotus lesson plan"));
-      const info = node("dl", "bjj-priority-info");
-      for (const [label, value] of [
-        ["Type", skill.type],
-        ["Starting position", skill.positions.join(", ") || "Not set"],
-        ["Confidence", confidence === null ? "Not enough data" : `${confidence}%`],
-        ["Practice", options.practice[skill.practice]],
-        ["Live rolls", options.live[skill.live]]
-      ]) {
-        const field = node("div");
-        field.append(node("dt", "", label), node("dd", "", value));
-        info.append(field);
-      }
-      item.append(node("p", "eyebrow", "Learning priority"), heading, info);
+    for (const { skill } of priorities) {
+      const item = node("li", "bjj-priority-card");
+      const skillHead = node("div", "bjj-priority-heading");
+      skillHead.append(node("strong", "", skill.name));
+      if (state.bjj.blackLotusSkillIds.includes(skill.id)) skillHead.append(node("span", "bjj-lesson-tag", "Black Lotus"));
+      item.append(skillHead);
       list.append(item);
     }
-    priorityContent.append(list);
+    container.append(heading, list);
+    priorityContent.append(container);
   }
   const values = skill => columns.map(column => [column.key, column.key === "mastered" ? String(skill.mastered) : column.key === "confidence" ? T.bjjConfidence(skill) : skill[column.key]]);
   const visible = state.bjj.skills.filter(skill => values(skill).every(([key, value]) => {
@@ -647,6 +704,27 @@ $("bjj-text-form").addEventListener("submit", event => {
   const skill = state.bjj.skills.find(item => item.id === editingId);
   if (!skill) { $("bjj-text-error").textContent = "Skill not found. Reload the page."; return; }
   if (update(skill, { description: $("bjj-text").value }, "bjj-text-error")) $("bjj-text-dialog").close();
+});
+$("bjj-daily-skill-close").addEventListener("click", () => $("bjj-daily-skill-dialog").close());
+$("bjj-daily-skill-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const skill = state.bjj.skills.find(item => item.id === editingId);
+  if (!skill) { $("bjj-daily-skill-error").textContent = "Skill not found. Reload the page."; return; }
+  const changes = {};
+  for (const control of $("bjj-daily-skill-form").querySelectorAll("input, select, textarea")) {
+    const column = [...columns].find(c => c.key === control.dataset.bjjKey);
+    if (column) {
+      const value = control.type === "checkbox" ? control.checked : control.value;
+      if (column.key === "positions") {
+        changes.positions = [...$("bjj-daily-skill-form").querySelectorAll('input[type="checkbox"][data-bjj-key="positions"]:checked')].map(cb => cb.value);
+      } else if (column.key === "mastered") {
+        changes.mastered = value === "true";
+      } else if (column.key !== "positions") {
+        changes[column.key] = value;
+      }
+    }
+  }
+  if (update(skill, changes, "bjj-daily-skill-error")) $("bjj-daily-skill-dialog").close();
 });
 try {
   snapshot = trackerStorage.getItem(STORAGE_KEY);

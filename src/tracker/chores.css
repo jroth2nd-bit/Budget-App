@@ -1,0 +1,37 @@
+.chorePage { display: grid; gap: 12px; max-width: 1200px; margin: 0 auto; }
+.chorePanel { min-width: 0; }
+.chorePanel h2 { font-size: 1.2rem; margin: 0; }
+.choreHeading, .choreItemHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
+.choreHeading span, .choreItemHead span, .choreMeta, .choreHint, .choreEmpty { color: var(--muted); font-size: .85rem; }
+.choreFilters, .choreFormRow { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 10px; }
+.choreFilters { margin-top: 12px; }
+.choreFilters label, .choreForm label, .choreHistoryRow label { display: grid; gap: 4px; min-width: 0; color: var(--muted); font-size: .85rem; }
+.choreList { display: grid; gap: 8px; list-style: none; padding: 0; margin: 12px 0 0; }
+.choreItem { min-width: 0; padding: 10px 12px; border: 1px solid var(--border); background: var(--surface-2); overflow-wrap: anywhere; }
+.choreItemMain { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; }
+.choreItemHead { min-width: 0; justify-content: flex-start; }
+.choreItem h3 { margin: 0; font-size: 1rem; }
+.choreDone h3 { color: var(--muted); text-decoration: line-through; }
+.choreText { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0; }
+.choreMeta { display: flex; flex-wrap: wrap; gap: 4px 14px; min-width: 0; }
+.choreOverdue, .choreError { color: var(--neg); }
+.choreError { font-weight: 600; }
+.choreActions, .choreSuggestions { display: flex; flex-wrap: wrap; gap: 6px; }
+.choreSuggestions { margin-top: 8px; }
+.choreActions button, .choreSuggestions button, .choreHistoryRow button { padding: 4px 9px; }
+.choreDetails, .choreCompleted { margin-top: 10px; }
+.choreDetails summary, .choreCompleted > summary { cursor: pointer; color: var(--accent); font-size: .85rem; font-weight: 600; }
+.choreCompleted { border-top: 1px solid var(--border); padding-top: 10px; }
+.chorePending { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 10px; }
+.chorePending h3 { margin: 0; font-size: .95rem; }
+.chorePending .choreHint { margin: 4px 0 0; }
+.choreHistoryRow { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; margin-top: 8px; }
+.choreHistoryRow label { flex: 1 1 180px; }
+.choreForm { display: grid; gap: 10px; margin-top: 16px; }
+.choreForm .choreRecurring { display: flex; flex-direction: row; align-items: center; gap: 8px; align-self: end; min-height: 36px; }
+.choreForm .choreHint { margin: 0; }
+.choreForm > button { justify-self: start; }
+@media (max-width: 800px) {
+  .choreItemMain { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .choreActions { grid-column: 1 / -1; }
+}

@@ -1,11 +1,39 @@
 .bookPage { display: grid; gap: 18px; max-width: 1500px; margin: 0 auto; }
-.bookOverview { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px; }
+.readingTracker { min-width: 0; border-top: 2px solid var(--accent); }
+.readingHead, .readingDayHead, .readingEntry { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.readingHead { flex-wrap: wrap; }
+.mainContent .readingHead h2 { margin: 0; font-size: 1.3rem; }
+.readingKicker { margin: 0 0 4px; color: var(--accent); font-size: .75rem; font-weight: 700; letter-spacing: .12em; }
+.readingSummary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; margin-top: 12px; }
+.readingMetric { display: grid; align-content: start; gap: 3px; min-width: 0; }
+.readingSummary span, .readingSummary small, .readingHistory p { color: var(--muted); }
+.readingSummary strong { color: var(--accent); font-size: 1.4rem; overflow-wrap: anywhere; }
+.readingProgress { height: 6px; margin-top: 4px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
+.readingProgress span { display: block; height: 100%; background: var(--accent); }
+.readingGoal { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: end; gap: 8px; min-width: 0; }
+.readingGoal label { display: grid; gap: 5px; color: var(--muted); font-size: .85rem; }
+.readingGoal input { width: 110px; }
+.readingHistory { margin-top: 12px; }
+.readingHistory summary { color: var(--accent); cursor: pointer; font-weight: 700; }
+.readingHistory p { font-size: .85rem; }
+.readingDay { padding: 12px 0; border-top: 1px solid var(--border); }
+.readingDayHead { flex-wrap: wrap; }
+.readingDayHead span { color: var(--muted); font-size: .85rem; }
+.readingEntry { padding-top: 8px; flex-wrap: wrap; }
+.readingEntry > span { overflow-wrap: anywhere; min-width: 0; }
+.readingEntry > div { display: flex; gap: 6px; }
+@media (max-width: 480px) {
+  .readingHead { align-items: flex-start; flex-wrap: wrap; }
+  .readingSummary strong { font-size: 1.25rem; }
+}
+.bookOverview { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; }
 .bookStatPanel, .bookRecommendations { min-width: 0; border-top: 2px solid var(--accent); }
 .mainContent .bookStatPanel h2, .mainContent .bookRecommendations h2 { margin: 0 0 14px; font-size: 1.3rem; }
 .bookStatGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0; }
 .bookStat { display: grid; gap: 4px; min-width: 0; }
 .bookStat dt, .bookFilters label, .bookForm label { color: var(--muted); font-size: .85rem; }
 .bookStat dd { margin: 0; font-size: 1.15rem; font-weight: 700; overflow-wrap: anywhere; }
+.bookStatHint { margin: 12px 0 0; color: var(--muted); font-size: .75rem; line-height: 1.4; }
 .bookRecommendations h2, .bookCollection h2 { margin-top: 0; }
 .bookActions { display: grid; gap: 8px; justify-items: start; }
 .bookActions button { width: min(100%, 250px); }

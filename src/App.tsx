@@ -2,7 +2,7 @@
 
 
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import Administration from './Administration';
 import Login from './Login';
 import { supabase } from './supabase';
@@ -14,13 +14,14 @@ import { Income, Expense, Tag, IncomeHistoryData } from './types';
 import * as XLSX from 'xlsx';
 import { AmountScope, DeleteScope, amountFor, applyAmountChange, applyDelete, dateKey, getPaycheckPeriod, isSkipped, occurrenceDetails, stepDate } from './recurrence';
 import { AmountScopeDialog, DeleteScopeDialog, MakeRecurringDialog, MakeRecurringResult } from './RecurrenceDialogs';
-import IncomeHistory from './IncomeHistory';
+import IncomeHistory, { type IncomeHistoryHandle } from './IncomeHistory';
 import TrackerHost, { type TrackerBackupHandle, type TrackerSummary } from './TrackerHost';
 import OverviewDashboard, { overviewCards } from './OverviewDashboard';
 import type { WeightActionState } from './tracker/WeightTracker';
 import type { BeltTheme } from './tracker/bjj.js';
+import { isThemePresetId, readThemePreference, THEME_STORAGE_KEY } from './themePresets';
 
-type TrackerPage = 'mercy-ledger' | 'champion-builds' | 'bjj-skills' | 'weight-tracker' | 'book-tracker' | 'daily-stoic';
+type TrackerPage = 'mercy-ledger' | 'champion-builds' | 'bjj-skills' | 'weight-tracker' | 'book-tracker' | 'daily-stoic' | 'idea-tracker' | 'chore-tracker';
 type Page = 'dashboard' | 'transactions' | 'income-history' | 'admin' | TrackerPage
 
 const PAGE_HEADERS: Record<Page, { title: string; eyebrow: string }> = {
@@ -34,10 +35,12 @@ const PAGE_HEADERS: Record<Page, { title: string; eyebrow: string }> = {
   'weight-tracker': { title: 'Weight Tracker', eyebrow: 'YOUR PROGRESS' },
   'book-tracker': { title: 'Book Tracker', eyebrow: 'YOUR LIBRARY' },
   'daily-stoic': { title: 'Daily Stoic', eyebrow: 'DAILY PRACTICE' },
+  'idea-tracker': { title: 'Idea Tracker', eyebrow: 'YOUR IDEAS' },
+  'chore-tracker': { title: 'Chore Tracker', eyebrow: 'YOUR HOME' },
 };
 
 function isTrackerPage(page: Page): page is TrackerPage {
-  return page === 'mercy-ledger' || page === 'champion-builds' || page === 'bjj-skills' || page === 'weight-tracker' || page === 'book-tracker' || page === 'daily-stoic';
+  return page === 'mercy-ledger' || page === 'champion-builds' || page === 'bjj-skills' || page === 'weight-tracker' || page === 'book-tracker' || page === 'daily-stoic' || page === 'idea-tracker' || page === 'chore-tracker';
 }
 
 const ICON_OPTIONS = ['💼','💰','💸','🏠','🛒','🍔','🚗','🎓','🎁','🩺','📈','💡','🧾','📦','🪙']
@@ -85,9 +88,40 @@ function BudgetApp({ userId, onSignOut }: { userId?: string; onSignOut?: () => v
       setPostedMap(prev => ({ ...prev, [id]: !prev[id] }));
     };
   const [page, setPage] = useState<Page>('dashboard')
+  const [themePreference, setThemePreference] = useState(readThemePreference);
+  useLayoutEffect(() => {
+    document.documentElement.dataset.themePreset = themePreference.id;
+  }, [themePreference.id]);
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === THEME_STORAGE_KEY || event.key === null) setThemePreference(readThemePreference());
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+  const applyTheme = (id: string) => {
+    if (!isThemePresetId(id)) {
+      setThemePreference(previous => ({ ...previous, notice: 'That theme is not available in this version.' }));
+      return;
+    }
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, id);
+      setThemePreference({ id, notice: null });
+    } catch {
+      setThemePreference(previous => ({
+        ...previous,
+        notice: `${previous.notice ? `${previous.notice} ` : ''}Could not save the theme preference in this browser. The current theme has not changed.`,
+      }));
+    }
+  };
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [page]);
+  const salaryHistory = useRef<IncomeHistoryHandle>(null);
   const [trackerSummary, setTrackerSummary] = useState<TrackerSummary>({ status: 'loading' });
   const trackerBackup = useRef<TrackerBackupHandle>(null);
   const [trackerActionReady, setTrackerActionReady] = useState(false);
+  const [bookActionReady, setBookActionReady] = useState(false);
   const [weightActions, setWeightActions] = useState<WeightActionState>({ ready: false, hasPlans: false, hasActivePlan: false });
   const [beltTheme, setBeltTheme] = useState<BeltTheme>('blue');
   const [showTransactionAdd, setShowTransactionAdd] = useState(false);
@@ -297,7 +331,7 @@ function BudgetApp({ userId, onSignOut }: { userId?: string; onSignOut?: () => v
     ...overviewCards.filter(card => card.id === 'transactions' || card.id === 'income-history').map(card => ({ id: card.id, label: card.title, icon: <>{card.icon}</> })),
   ];
   const trackerNavItems: Array<{ id: TrackerPage; label: string; icon: JSX.Element }> = [
-    ...overviewCards.filter((card): card is typeof card & { id: TrackerPage } => isTrackerPage(card.id)).map(card => ({ id: card.id, label: card.title, icon: <>{card.icon}</> })),
+    ...overviewCards.filter((card): card is typeof card & { id: TrackerPage } => isTrackerPage(card.id)).map(card => ({ id: card.id, label: card.id === 'champion-builds' ? 'Champ Tracker' : card.title, icon: <>{card.icon}</> })),
   ];
   const adminNavItems: typeof navItems = [{ id: 'admin', label: 'Admin', icon: <AdminIcon /> }];
   const navigate = (next: Page) => {
@@ -317,8 +351,10 @@ function BudgetApp({ userId, onSignOut }: { userId?: string; onSignOut?: () => v
   const syncLabel = syncState === 'loading' ? 'Loading…' : syncState === 'saving' ? 'Saving…' : syncState === 'error' ? 'Sync failed' : 'Synced';
   const pageAction = page === 'transactions'
     ? <button className="primary" onClick={() => setShowTransactionAdd(value => !value)}>{showTransactionAdd ? 'Close' : '+ Add'}</button>
-    : page === 'champion-builds' || page === 'bjj-skills' || page === 'book-tracker'
-      ? <button className="primary" disabled={!trackerActionReady} onClick={() => trackerBackup.current?.openAdd()}>{page === 'champion-builds' ? 'Add champion' : page === 'book-tracker' ? 'Add Book' : 'Add skill'}</button>
+    : page === 'income-history'
+      ? <button className="primary" onClick={() => salaryHistory.current?.openAdd()}>Add salary change</button>
+    : page === 'champion-builds' || page === 'bjj-skills' || page === 'book-tracker' || page === 'idea-tracker' || page === 'chore-tracker'
+      ? <button className="primary" disabled={!trackerActionReady} onClick={() => trackerBackup.current?.openAdd()}>{page === 'champion-builds' ? 'Add champion' : page === 'book-tracker' ? 'Add Book' : page === 'idea-tracker' ? 'Add idea' : page === 'chore-tracker' ? 'Add chore' : 'Add skill'}</button>
       : page === 'weight-tracker'
         ? <div className="weightHeaderActions"><button className="primary" disabled={!weightActions.ready} onClick={() => trackerBackup.current?.openWeightPlan()}>{weightActions.hasActivePlan ? 'Start a different plan' : 'Start a plan'}</button><button disabled={!weightActions.ready || !weightActions.hasPlans} onClick={() => trackerBackup.current?.openWeightWeighIn()}>Add weigh-in</button></div>
       : null;
@@ -349,7 +385,7 @@ function BudgetApp({ userId, onSignOut }: { userId?: string; onSignOut?: () => v
       <main className="mainContent">
         {pageAction && <div className="mobilePageAction">{pageAction}</div>}
 
-        {page === 'dashboard' && <OverviewDashboard incomes={incomes} salary={incomeHistory} budgetStatus={syncState} trackers={trackerSummary} onNavigate={navigate} />}
+        {page === 'dashboard' && <OverviewDashboard incomes={incomes} salary={incomeHistory} budgetStatus={syncState} trackers={trackerSummary} onNavigate={navigate} canAddWeighIn={weightActions.ready && weightActions.hasPlans} onAddWeighIn={() => trackerBackup.current?.openWeightWeighIn()} canAddBook={bookActionReady} onAddBook={() => trackerBackup.current?.openBookAdd()} />}
         {page === 'transactions' && <>
           <BudgetOverview
             expenses={expenses}
@@ -373,10 +409,12 @@ function BudgetApp({ userId, onSignOut }: { userId?: string; onSignOut?: () => v
             onDelete={(kind, id) => kind === 'income' ? setIncomes(prev => prev.filter(i => i.id !== id)) : setExpenses(prev => prev.filter(e => e.id !== id))}
           />
         </>}
-        {page === 'income-history' && <IncomeHistory data={incomeHistory} onChange={setIncomeHistory} />}
-        <TrackerHost ref={trackerBackup} page={isTrackerPage(page) ? page : null} showSummary={page === 'dashboard'} showRecovery={page === 'admin' || (page === 'dashboard' && trackerSummary.status === 'error')} onSummary={setTrackerSummary} userId={userId} onActionReady={setTrackerActionReady} onBeltChange={setBeltTheme} onWeightActionState={setWeightActions} />
+        {page === 'income-history' && <IncomeHistory ref={salaryHistory} data={incomeHistory} onChange={setIncomeHistory} />}
+        <TrackerHost ref={trackerBackup} page={isTrackerPage(page) ? page : null} showSummary={page === 'dashboard'} showRecovery={page === 'admin' || (page === 'dashboard' && trackerSummary.status === 'error')} onSummary={setTrackerSummary} userId={userId} onActionReady={setTrackerActionReady} onBookActionReady={setBookActionReady} onBeltChange={setBeltTheme} onWeightActionState={setWeightActions} />
         {page === 'admin' && (
           <Administration
+            themePreference={themePreference}
+            onApplyTheme={applyTheme}
             background={background}
             setBackground={setBackground}
             BACKGROUNDS={BACKGROUNDS}

@@ -1,7 +1,7 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import tracker from '../src/tracker/tracker.js';
-import { addMonths } from '../src/tracker/weight.js';
+import { addMonths, makePlan } from '../src/tracker/weight.js';
 const localUrl = 'http://127.0.0.1:5188';
 const cloudUrl = 'http://127.0.0.1:5189';
 const userId = '00000000-0000-4000-8000-000000000001';
@@ -9,7 +9,7 @@ const userId = '00000000-0000-4000-8000-000000000001';
 async function openTracker(page: Page, name: string, mobile = false) {
   const nav = page.getByRole('navigation', { name: mobile ? 'Mobile navigation' : 'Main navigation' });
   if (mobile) await nav.getByRole('button', { name: 'More' }).click();
-  await nav.getByRole('button', { name, exact: true }).click();
+  await nav.getByRole('button', { name: name === 'Champion Builds Tracker' ? 'Champ Tracker' : name, exact: true }).click();
   await expect(page.locator('iframe')).toHaveCount(0);
   return page.locator('.trackerView');
 }
@@ -37,12 +37,15 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     const mercy = await openTracker(page, 'Mercy Tracker', viewport.width < 640);
     const legendaryBooks = mercy.locator('#clan-summary .clan-metric').filter({ hasText: 'Legendary books' });
     await expect(legendaryBooks.locator('.clan-metric-total')).toContainText('Total in selected period');
+    await expect(legendaryBooks.locator('.clan-metric-total strong')).toHaveCSS('color', 'rgb(255, 138, 0)');
     await expect(legendaryBooks.locator('.clan-metric-average')).toContainText('Average per day');
     await expect(legendaryBooks.locator('.clan-metric-projections')).toContainText('7-day projection');
     await expect(legendaryBooks.locator('.clan-metric-projections')).toContainText('30-day projection');
     const metricColumns = await mercy.locator('.clan-metrics').evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length);
     expect(metricColumns).toBe(viewport.width < 420 ? 1 : 5);
     const chart = mercy.getByRole('region', { name: 'Rewards by day', exact: true });
+    await expect(chart.locator('.clan-chart-bar').first()).toHaveCSS('background-color', 'rgb(255, 138, 0)');
+    expect(await mercy.locator('.clan-panel').evaluate(element => getComputedStyle(element, '::before').backgroundImage)).toContain('rgb(255, 138, 0)');
     const history = mercy.locator('.clan-history');
     await expect(history).not.toHaveAttribute('open');
     await expect(chart.getByRole('button', { name: `${today}: 3 Legendary books` })).toBeVisible();
@@ -68,6 +71,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     await expect(chart.getByRole('button', { name: `${old}: 0 Epic books` })).toBeVisible();
     await expect(history).toHaveAttribute('open');
     await history.locator(`[data-clan-edit="${today}"]`).click();
+    await expect(mercy.locator('#clan-dialog input[type=checkbox]').first()).toHaveCSS('accent-color', 'rgb(255, 138, 0)');
     await mercy.getByLabel('Ultra-Nightmare Epic books').fill('4');
     await mercy.locator('#clan-form button[type=submit]').click();
     await expect(chart.getByRole('button', { name: `${today}: 7 Epic books` })).toBeVisible();
@@ -235,7 +239,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     await expect(editor).toBeHidden();
     await expect(list.getByLabel('Edit starting positions for Legacy skill')).toContainText('Custom <guard>');
     let saved = await page.evaluate(() => JSON.parse(localStorage.getItem('mercy-ledger-v1')!));
-    expect(saved.version).toBe(20);
+    expect(saved.version).toBe(24);
     expect(saved.current.shards.Void.Legendary).toBe(21);
     expect(saved.bjj.skills[0].positions).toEqual(['Closed guard', 'Mount', 'Custom <guard>', 'Butterfly guard']);
     await bjj.locator('.bjj-filter-details summary').click();
@@ -751,7 +755,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1351, height: 800
 }
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
-  test(`tracker shell colors follow page and belt at ${viewport.width}px`, async ({ page }) => {
+  test(`tracker shell uses the shared theme and follows the belt at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto(localUrl);
     const mobile = viewport.width < 640;
@@ -761,45 +765,45 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     const action = page.locator(mobile ? '.mobilePageAction button' : '.desktopPageAction button');
     const assertTheme = async (accent: string, navBackground: string, navAccent = accent) => {
       await expect(eyebrow).toHaveCSS('color', accent);
-      await expect(activeNav()).toHaveCSS('color', navAccent);
+      await expect(activeNav().locator('svg')).toHaveCSS('color', navAccent);
       await expect(nav).toHaveCSS('background-color', navBackground);
     };
     await openTracker(page, 'Champion Builds Tracker', mobile);
-    await assertTheme('rgb(138, 245, 160)', mobile ? 'rgba(12, 23, 17, 0.97)' : 'rgb(12, 23, 17)');
-    await expect(action).toHaveCSS('background-color', 'rgb(138, 245, 160)');
+    await assertTheme('rgb(255, 138, 0)', mobile ? 'rgba(24, 30, 32, 0.97)' : 'rgb(24, 30, 32)');
+    await expect(action).toHaveCSS('background-color', 'rgb(255, 138, 0)');
     const bjj = await openTracker(page, 'BJJ Tracker', mobile);
     for (const [belt, color] of [
-      ['Blue', 'rgb(120, 197, 255)'],
-      ['White', 'rgb(231, 238, 240)'],
-      ['Purple', 'rgb(211, 166, 255)'],
-      ['Brown', 'rgb(231, 180, 135)'],
-      ['Black', 'rgb(214, 220, 229)'],
+      ['Blue', 'rgb(121, 168, 255)'],
+      ['White', 'rgb(230, 236, 237)'],
+      ['Purple', 'rgb(193, 154, 245)'],
+      ['Brown', 'rgb(201, 157, 125)'],
+      ['Black', 'rgb(173, 185, 198)'],
     ]) {
       await bjj.locator('#bjj-belt').selectOption(belt);
       await expect(bjj.locator('.tracker-surface')).toHaveAttribute('data-belt', belt.toLowerCase());
       await expect(page.locator('.appRoot')).toHaveAttribute('data-theme', `bjj-${belt.toLowerCase()}`);
-      await assertTheme(color, mobile ? 'rgba(16, 25, 30, 0.97)' : 'rgb(16, 25, 30)');
+      await assertTheme(color, mobile ? 'rgba(24, 30, 32, 0.97)' : 'rgb(24, 30, 32)');
       await expect(action).toHaveCSS('background-color', color);
       await expect(bjj.locator('.bjj-belt-panel .eyebrow')).toHaveCSS('color', color);
     }
     await openTracker(page, 'Mercy Tracker', mobile);
-    await assertTheme('rgb(243, 142, 155)', mobile ? 'rgba(17, 16, 12, 0.97)' : 'rgb(17, 16, 12)');
+    await assertTheme('rgb(255, 138, 0)', mobile ? 'rgba(24, 30, 32, 0.97)' : 'rgb(24, 30, 32)');
     for (const [name, color] of [
-      ['Dashboard', 'rgb(237, 227, 203)'],
-      ['Budget Tracker', 'rgb(250, 204, 21)'],
-      ['Salary Tracker', 'rgb(154, 188, 233)'],
-      ['Admin', 'rgb(182, 195, 210)'],
+      ['Dashboard', 'rgb(255, 138, 0)'],
+      ['Budget Tracker', 'rgb(255, 138, 0)'],
+      ['Salary Tracker', 'rgb(255, 138, 0)'],
+      ['Admin', 'rgb(255, 138, 0)'],
     ]) {
       if (mobile && name === 'Admin') await nav.getByRole('button', { name: 'More' }).click();
       await nav.getByRole('button', { name, exact: true }).click();
-      await assertTheme(color, mobile ? 'rgba(17, 16, 12, 0.97)' : 'rgb(17, 16, 12)');
+      await assertTheme(color, mobile ? 'rgba(24, 30, 32, 0.97)' : 'rgb(24, 30, 32)');
       if (name === 'Admin') await expect(page.locator('.admin-dangerZone')).toHaveCSS('border-top-color', 'rgb(248, 113, 113)');
     }
     await page.reload();
     const restored = await openTracker(page, 'BJJ Tracker', mobile);
     await expect(restored.locator('#bjj-belt')).toHaveValue('Black');
     await expect(page.locator('.appRoot')).toHaveAttribute('data-theme', 'bjj-black');
-    await expect(eyebrow).toHaveCSS('color', 'rgb(214, 220, 229)');
+    await expect(eyebrow).toHaveCSS('color', 'rgb(173, 185, 198)');
   });
 
   test(`budget styling and navigation remain usable at ${viewport.width}px`, async ({ page }) => {
@@ -808,17 +812,17 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     const mobile = viewport.width < 640;
     const nav = page.getByRole('navigation', { name: mobile ? 'Mobile navigation' : 'Main navigation' });
     for (const [label, heading, eyebrow, color] of [
-      ['Dashboard', 'Dashboard', 'YOUR OVERVIEW', 'rgb(237, 227, 203)'],
-      ['Budget Tracker', 'Budget Tracker', 'YOUR FINANCES', 'rgb(250, 204, 21)'],
-      ['Salary Tracker', 'Salary Tracker', 'YOUR CAREER', 'rgb(154, 188, 233)'],
-      ['Admin', 'Administration', 'YOUR SETTINGS', 'rgb(182, 195, 210)'],
+      ['Dashboard', 'Dashboard', 'YOUR OVERVIEW', 'rgb(255, 138, 0)'],
+      ['Budget Tracker', 'Budget Tracker', 'YOUR FINANCES', 'rgb(255, 138, 0)'],
+      ['Salary Tracker', 'Salary Tracker', 'YOUR CAREER', 'rgb(255, 138, 0)'],
+      ['Admin', 'Administration', 'YOUR SETTINGS', 'rgb(255, 138, 0)'],
     ]) {
       if (mobile && label === 'Admin') await nav.getByRole('button', { name: 'More' }).click();
       await nav.getByRole('button', { name: label, exact: true }).click();
       const title = page.locator('.topBar').getByRole('heading', { name: heading, exact: true });
       await expect(title).toBeVisible();
       await expect(page.getByRole('heading', { name: heading, exact: true })).toHaveCount(1);
-      await expect(title).toHaveCSS('font-family', /Georgia/);
+      await expect(title).not.toHaveCSS('font-family', /Georgia/);
       await expect(page.locator('.topBar .pageEyebrow')).toHaveText(eyebrow);
       await expect(page.locator('.topBar .pageEyebrow')).toHaveCSS('color', color);
       if (label === 'Admin') {
@@ -1061,7 +1065,7 @@ test('backup migration, invalid and cancelled imports preserve both datasets', a
   const reloadedMercy = await openTracker(page, 'Mercy Tracker');
   await expect(reloadedMercy.locator('#count-Ancient-Legendary')).toHaveValue('99');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('mercy-ledger-v1')!));
-  expect(saved.version).toBe(20);
+  expect(saved.version).toBe(24);
   expect(saved.starting.Ancient.Legendary).toBe(99);
   expect(saved.bjj.skills).toEqual([]);
 });
@@ -1283,7 +1287,7 @@ test('overview loads account tracker summaries and reports tracker sync errors',
   await page.goto(cloudUrl);
   await expect(page.locator('.overview-champions')).toContainText('1 / 1');
   await expect(page.locator('.overview-mercy')).toContainText('No known shard counters yet');
-  await expect(page.locator('.overview-bjj')).toHaveCSS('border-top-color', 'rgb(211, 166, 255)');
+  await expect(page.locator('.overview-bjj')).toHaveCSS('border-top-color', 'rgb(193, 154, 245)');
   await page.route('**/tracker_data*', route => route.fulfill({
     status: 500,
     json: { message: 'Test tracker failure' },
@@ -1295,7 +1299,131 @@ test('overview loads account tracker summaries and reports tracker sync errors',
   await expect(page.locator('.overview-champions')).not.toContainText('0 / 0');
 });
 
-test('books sync to the existing account and survive full backup and reload', async ({ page }) => {
+test('dashboard weigh-in syncs to the account and reports a failed save', async ({ page }) => {
+  const state = tracker.emptyState();
+  state.current.shards.Ancient = { Legendary: 42 };
+  state.weight.plans = [makePlan({ id: 'p', type: 'bulk', startDate: '2020-01-01', startWeight: 180, targetWeight: 184, targetDate: null })];
+  const cloud: MockCloud = { row: { revision: 'original', data: state }, budgetWrites: [] };
+  await mockCloud(page, cloud);
+  await page.goto(cloudUrl);
+  const card = page.locator('.overview-weight');
+  await card.getByRole('button', { name: '+ Add weigh-in' }).click();
+  let dialog = page.getByRole('dialog', { name: 'Add weigh-in' });
+  await dialog.getByLabel('Weight (lb)').fill('181');
+  await dialog.getByRole('button', { name: 'Save weigh-in' }).click();
+  await expect.poll(() => cloud.row?.data.weight.weighIns.length).toBe(1);
+  await expect(card).toContainText('181.0 lb');
+  expect(cloud.row!.data.current.shards.Ancient.Legendary).toBe(42);
+  await expect.poll(() => page.evaluate(id => JSON.parse(localStorage.getItem(`budget-app-tracker-cache:${id}`)!).dirty, userId)).toBe(false);
+  await page.reload();
+  await expect(card).toContainText('181.0 lb');
+  await page.route('**/tracker_data*', route => route.fulfill({
+    status: 500,
+    json: { message: 'Test tracker save failure' },
+    headers: { 'access-control-allow-origin': '*' },
+  }));
+  await card.getByRole('button', { name: '+ Add weigh-in' }).click();
+  dialog = page.getByRole('dialog', { name: 'Add weigh-in' });
+  await dialog.getByLabel('Date').fill('2020-01-02');
+  await dialog.getByLabel('Weight (lb)').fill('180');
+  await dialog.getByRole('button', { name: 'Save weigh-in' }).click();
+  await expect(page.locator('.trackerError')).toContainText('Test tracker save failure');
+  await expect(page.getByRole('button', { name: 'Export recovery backup' })).toBeVisible();
+  await expect(card.getByRole('button', { name: '+ Add weigh-in' })).toBeDisabled();
+});
+
+test('dashboard book quick add syncs and reports account save failures', async ({ page }) => {
+  const state = tracker.emptyState();
+  state.current.shards.Ancient = { Legendary: 42 };
+  state.weight.plans = [makePlan({ id: 'p', type: 'bulk', startDate: '2020-01-01', startWeight: 180, targetWeight: 184, targetDate: null })];
+  const cloud: MockCloud = { row: { revision: 'original', data: state }, budgetWrites: [] };
+  await mockCloud(page, cloud);
+  await page.route('https://openlibrary.org/**', route => route.fulfill({ json: { docs: [] } }));
+  await page.goto(cloudUrl);
+  const card = page.locator('.overview-books');
+  await card.getByRole('button', { name: '+ Add Book' }).click();
+  let dialog = page.getByRole('dialog', { name: 'Add Book' });
+  await dialog.getByLabel('Title').fill('Cloud Book');
+  await dialog.getByLabel('Author').fill('Writer');
+  await dialog.getByRole('button', { name: 'Add Book' }).click();
+  await expect.poll(() => cloud.row?.data.books.length).toBe(1);
+  await expect(card).toContainText('1 unread');
+  await expect.poll(() => page.evaluate(id => JSON.parse(localStorage.getItem(`budget-app-tracker-cache:${id}`)!).dirty, userId)).toBe(false);
+  expect(cloud.row!.data.current.shards.Ancient.Legendary).toBe(42);
+  await page.locator('.overview-weight').getByRole('button', { name: '+ Add weigh-in' }).click();
+  const weight = page.getByRole('dialog', { name: 'Add weigh-in' });
+  await weight.getByLabel('Weight (lb)').fill('181');
+  await weight.getByRole('button', { name: 'Save weigh-in' }).click();
+  await expect.poll(() => cloud.row?.data.weight.weighIns.length).toBe(1);
+  await expect.poll(() => page.evaluate(id => JSON.parse(localStorage.getItem(`budget-app-tracker-cache:${id}`)!).dirty, userId)).toBe(false);
+  await page.route('**/tracker_data*', route => route.fulfill({
+    status: 500,
+    json: { message: 'Test tracker save failure' },
+    headers: { 'access-control-allow-origin': '*' },
+  }));
+  await card.getByRole('button', { name: '+ Add Book' }).click();
+  dialog = page.getByRole('dialog', { name: 'Add Book' });
+  await dialog.getByLabel('Title').fill('Another book');
+  await dialog.getByLabel('Author').fill('Writer');
+  await dialog.getByRole('button', { name: 'Add Book' }).click();
+  await expect(page.locator('.trackerError')).toContainText('Test tracker save failure');
+  await expect(page.getByRole('button', { name: 'Export recovery backup' })).toBeVisible();
+  await expect(card.getByRole('button', { name: '+ Add Book' })).toBeDisabled();
+});
+
+test('idea tracker saves through mocked account sync and survives reload', async ({ page }) => {
+  const state = tracker.emptyState();
+  state.current.shards.Ancient = { Legendary: 42 };
+  const cloud: MockCloud = { row: { revision: 'original', data: state }, budgetWrites: [] };
+  await mockCloud(page, cloud);
+  await page.goto(cloudUrl);
+  await openTracker(page, 'Idea Tracker');
+  await page.getByRole('button', { name: 'Add idea', exact: true }).click();
+  const form = page.getByRole('dialog', { name: 'Add idea' });
+  await form.getByLabel('Title').fill('Cloud idea');
+  await form.getByLabel('Idea type').selectOption('tracker');
+  await form.getByRole('textbox', { name: 'Detailed notes' }).fill('Build something');
+  await form.getByRole('button', { name: 'Save idea' }).click();
+  await expect.poll(() => cloud.row?.data.ideas.length).toBe(1);
+  await expect(page.locator('.trackerSync')).toHaveText('Tracker: account sync ready');
+  expect(cloud.row!.data.ideas[0]).toMatchObject({ title: 'Cloud idea', type: 'tracker' });
+  expect(cloud.row!.data.current.shards.Ancient.Legendary).toBe(42);
+  expect(cloud.budgetWrites).toHaveLength(0);
+  await page.reload();
+  await openTracker(page, 'Idea Tracker');
+  await expect(page.getByRole('region', { name: 'App tracker ideas' })).toContainText('Cloud idea');
+});
+
+test('chores migrate and save through mocked account sync without changing other data', async ({ page }) => {
+  const state = tracker.emptyState();
+  state.version = 22;
+  delete (state as Partial<typeof state>).chores;
+  state.current.shards.Ancient = { Legendary: 42 };
+  const cloud: MockCloud = { row: { revision: 'original', data: state }, budgetWrites: [] };
+  await mockCloud(page, cloud);
+  await page.goto(cloudUrl);
+  await openTracker(page, 'Chore Tracker');
+  await expect.poll(() => cloud.budgetWrites.length).toBe(1);
+  const initialBudgetWrites = cloud.budgetWrites.length;
+  await page.getByRole('button', { name: 'Add chore', exact: true }).click();
+  const form = page.getByRole('dialog', { name: 'Add chore' });
+  await form.getByLabel('Chore name').fill('Cloud chore');
+  await form.getByLabel('Remind me after (days)').fill('7');
+  await form.getByLabel('Last completed (optional)').fill('2026-01-02');
+  await form.getByRole('button', { name: 'Save chore' }).click();
+  await expect.poll(() => cloud.row?.data.chores?.length).toBe(1);
+  await expect(page.locator('.trackerSync')).toHaveText('Tracker: account sync ready');
+  expect(cloud.row!.data.version).toBe(24);
+  expect(cloud.row!.data.chores[0].reminderDays).toBe(7);
+  expect(cloud.row!.data.chores[0].completions[0].date).toBe('2026-01-02');
+  expect(cloud.row!.data.current.shards.Ancient.Legendary).toBe(42);
+  expect(cloud.budgetWrites).toHaveLength(initialBudgetWrites);
+  await page.reload();
+  await openTracker(page, 'Chore Tracker');
+  await expect(page.getByRole('region', { name: 'Your chores' })).toContainText('Cloud chore');
+});
+
+test('books and reading logs sync to the existing account and survive full backup and reload', async ({ page }) => {
   const state = tracker.emptyState();
   state.current.shards.Ancient = { Legendary: 42 };
   const cloud: MockCloud = { row: { revision: 'original', data: state }, budgetWrites: [] };
@@ -1310,6 +1438,13 @@ test('books sync to the existing account and survive full backup and reload', as
   await dialog.getByRole('button', { name: 'Add Book' }).click();
   await expect.poll(() => cloud.row?.data.books.length).toBe(1);
   await expect(page.locator('.trackerSync')).toHaveText('Tracker: account sync ready');
+  await page.getByRole('button', { name: 'Log reading' }).click();
+  const readingDialog = page.getByRole('dialog', { name: 'Log reading' });
+  await readingDialog.getByLabel('Minutes read').fill('20');
+  await readingDialog.getByLabel('Book (optional)').selectOption(cloud.row!.data.books[0].id);
+  await readingDialog.getByRole('button', { name: 'Save reading' }).click();
+  await expect.poll(() => cloud.row?.data.reading.entries.length).toBe(1);
+  await expect(page.locator('.trackerSync')).toHaveText('Tracker: account sync ready');
   expect(cloud.row!.data.current.shards.Ancient.Legendary).toBe(42);
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Admin' }).click();
   await expect(page.locator('.syncBadge')).toHaveText('Synced');
@@ -1317,9 +1452,11 @@ test('books sync to the existing account and survive full backup and reload', as
   await page.getByRole('button', { name: 'Export Everything' }).click();
   const backup = JSON.parse(await readFile(await (await downloadPromise).path(), 'utf8'));
   expect(backup.tracker.books[0]).toMatchObject({ title: 'Cloud Book', author: 'Cloud Author', read: false, rating: '' });
+  expect(backup.tracker.reading.entries[0]).toMatchObject({ minutes: 20, bookId: cloud.row!.data.books[0].id });
   await page.reload();
   await openTracker(page, 'Book Tracker');
   await expect(page.getByRole('button', { name: 'Edit title for Cloud Book' })).toHaveText('Cloud Book');
+  await expect(page.locator('.readingSummary')).toContainText('20 min');
 });
 
 test('weight plans sync to the existing tracker account without changing other tracker data', async ({ page }) => {
@@ -1407,7 +1544,7 @@ test('account sync migrates old BJJ skills and persists positions without changi
   const dialog = bjj.locator('#bjj-positions-dialog');
   await dialog.getByLabel('Mount', { exact: true }).check();
   await dialog.getByRole('button', { name: 'Save positions' }).click();
-  await expect.poll(() => cloud.row?.data.version).toBe(20);
+  await expect.poll(() => cloud.row?.data.version).toBe(24);
   expect(cloud.row!.data.bjj.skills[0].positions).toEqual(['Mount']);
   expect(cloud.budgetWrites.every(write => !!write && typeof write === 'object' && 'data' in write && !!write.data && typeof write.data === 'object' && !('tracker' in write.data))).toBe(true);
 });
@@ -1485,7 +1622,7 @@ test('signed-in tablet keeps page actions and controls visible without header ov
   await page.setViewportSize({ width: 640, height: 800 });
   await mockCloud(page, { row: { revision: 'original', data: tracker.emptyState() }, budgetWrites: [] });
   await page.goto(cloudUrl);
-  for (const [label, action] of [['Budget Tracker', '+ Add'], ['Champion Builds Tracker', 'Add champion'], ['BJJ Tracker', 'Add skill']]) {
+  for (const [label, action] of [['Budget Tracker', '+ Add'], ['Champ Tracker', 'Add champion'], ['BJJ Tracker', 'Add skill']]) {
     await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: label, exact: true }).click();
     const header = page.locator('.topBar');
     await expect(page.locator('.mobilePageAction').getByRole('button', { name: action, exact: true })).toBeVisible();
@@ -1593,7 +1730,7 @@ test('cloud backup import validates and confirms before replacing tracker data',
   await (await importDialog).accept();
   await expect.poll(() => cloud.row!.data.starting.Void.Legendary).toBe(77);
   await expect(page.getByText('Tracker backup imported.')).toBeVisible();
-  expect(cloud.row!.data.version).toBe(20);
+  expect(cloud.row!.data.version).toBe(24);
 });
 
 test('full restore keeps budget unchanged if tracker cloud write conflicts', async ({ page }) => {

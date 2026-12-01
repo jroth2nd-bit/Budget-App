@@ -1,0 +1,43 @@
+/* The default preset also supplies fallbacks for future presets. */
+:root, :root[data-theme-preset="command-deck"] {
+  --waypoint-dashboard: #ff8a00;
+  --waypoint-budget: #ff8a00;
+  --waypoint-salary: #ff8a00;
+  --waypoint-mercy: #ff8a00;
+  --waypoint-champions: #ff8a00;
+  --waypoint-weight: #ff8a00;
+  --waypoint-books: #ff8a00;
+  --waypoint-stoic: #ff8a00;
+  --waypoint-admin: #ff8a00;
+  --waypoint-bjj-white: #e6eced;
+  --waypoint-bjj-blue: #79a8ff;
+  --waypoint-bjj-purple: #c19af5;
+  --waypoint-bjj-brown: #c99d7d;
+  --waypoint-bjj-black: #adb9c6;
+  --bg: #0b1216;
+  --surface: #181e20;
+  --surface-2: #20282b;
+  --surface-3: #2a3234;
+  --border: #605957;
+  --border-strong: #716761;
+  --text: #e8ebea;
+  --muted: #a2b1b1;
+  --accent: var(--waypoint-budget);
+  --accent-soft: rgba(255, 138, 0, 0.12);
+  --accent-ink: #17110b;
+  --nav-bg: #181e20;
+  --topbar-bg: rgba(11, 18, 22, 0.92);
+  --bottom-nav-bg: rgba(24, 30, 32, 0.97);
+  --brand-bg: #302921;
+  --brand-border: #dc7700;
+  --active-border: #a86516;
+  --pos: #34d399;
+  --neg: #f87171;
+  --radius: 3px 14px 3px 10px;
+  --radius-sm: 3px;
+  --tile-shape: polygon(0 12px, 12px 0, calc(100% - 58px) 0, calc(100% - 46px) 9px, calc(100% - 18px) 9px, 100% 27px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 30px 100%, 21px calc(100% - 9px), 0 calc(100% - 9px));
+  --tile-outline: polygon(evenodd, 0 12px, 12px 0, calc(100% - 58px) 0, calc(100% - 46px) 9px, calc(100% - 18px) 9px, 100% 27px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 30px 100%, 21px calc(100% - 9px), 0 calc(100% - 9px), 0 12px, 1px 12px, 1px calc(100% - 10px), 21px calc(100% - 10px), 30px calc(100% - 1px), calc(100% - 8px) calc(100% - 1px), calc(100% - 1px) calc(100% - 8px), calc(100% - 1px) 27px, calc(100% - 18px) 10px, calc(100% - 46px) 10px, calc(100% - 58px) 1px, 12px 1px, 1px 12px);
+  --tile-texture: linear-gradient(110deg, rgba(255, 138, 0, .035), transparent 42%);
+  --tile-base: linear-gradient(145deg, rgba(43, 38, 34, .82), rgba(23, 28, 30, .85));
+  --app-background: radial-gradient(circle at 23px 34px, #dcebf190 0 1px, transparent 2px) 0 0 / 241px 211px, radial-gradient(circle at 91px 73px, #dcebf165 0 1px, transparent 2px) 0 0 / 307px 263px, radial-gradient(circle at 51px 117px, #f8c99a70 0 1px, transparent 2px) 0 0 / 379px 293px, var(--bg);
+}

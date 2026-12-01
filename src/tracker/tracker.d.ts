@@ -1,6 +1,8 @@
 import type { WeightData } from './weight.js';
-import type { Book } from './books.js';
+import type { Book, ReadingData } from './books.js';
 import type { StoicData } from './stoic.js';
+import type { Idea } from './ideas.js';
+import type { Chore } from './chores.js';
 
 export type MercyHistoryEntry = {
   id: string;
@@ -52,6 +54,11 @@ export type BjjSkill = {
   workOnNext: boolean;
 };
 
+export type BjjDailyReview = {
+  lastResetDate: string | null;
+  reviewedSkillIds: string[];
+};
+
 export type BjjMoveReference = { skillId: string; name: string };
 export type BjjClassNote = { id: string; date: string; notes: string; moves: BjjMoveReference[] };
 export type BjjRollNote = { id: string; date: string; partner: string; notes: string; strategy: string; moves: (BjjMoveReference & { result: 'attempted' | 'landed' })[] };
@@ -61,9 +68,12 @@ export type TrackerState = {
   entries: MercyHistoryEntry[];
   clanBoss: DemonLordRecord[];
   champions: ChampionBuild[];
-  bjj: { belt: string; stripes: number; skills: BjjSkill[]; trackedSkillIds: string[]; blackLotusSkillIds: string[]; classNotes: BjjClassNote[]; rollNotes: BjjRollNote[] };
+  bjj: { belt: string; stripes: number; skills: BjjSkill[]; trackedSkillIds: string[]; blackLotusSkillIds: string[]; classNotes: BjjClassNote[]; rollNotes: BjjRollNote[]; dailySkillReview: BjjDailyReview };
   weight: WeightData;
   books: Book[];
+  reading: ReadingData;
+  ideas: Idea[];
+  chores: Chore[];
   stoic: StoicData;
   [key: string]: unknown;
 };
@@ -78,5 +88,8 @@ declare const tracker: {
   rules: Record<string, Record<string, { threshold: number; base: number; increment: number }>>;
   calculate(state: TrackerState): { counters: Record<string, Record<string, { known: boolean; count: number }>> };
   nextChance(rule: { threshold: number; base: number; increment: number }, count: number): number;
+  getTodaySkillReview(bjj: TrackerState['bjj'], today: string): BjjSkill | null;
+  markSkillReviewedToday(bjj: TrackerState['bjj'], skillId: string, today: string): TrackerState['bjj'];
+  getBjjReviewProgress(bjj: TrackerState['bjj'], today: string): { reviewed: number; total: number };
 };
 export default tracker;

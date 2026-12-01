@@ -10,7 +10,7 @@ test('version 15 libraries migrate empty and book data round trips with validati
   old.version = 15;
   delete old.books;
   const migrated = tracker.validateState(old);
-  assert.equal(migrated.version, 20);
+  assert.equal(migrated.version, 24);
   assert.deepEqual(migrated.books, []);
   migrated.books = [book('1', { rating: 'Did Not Finish', read: false, series: 'Series #1' })];
   assert.deepEqual(tracker.validateState(JSON.parse(JSON.stringify(migrated))).books, migrated.books);
@@ -18,6 +18,29 @@ test('version 15 libraries migrate empty and book data round trips with validati
   assert.throws(() => tracker.validateState({ ...migrated, books: [book('2', { genre: 'Unlisted' })] }), /genre/);
   assert.throws(() => tracker.validateState({ ...migrated, books: [book('2', { title: '' })] }), /title/);
   assert.throws(() => tracker.validateState({ ...migrated, books: undefined }), /library/);
+});
+
+test('reading data migrates from version 20, round trips, and rejects invalid records', () => {
+  const old = tracker.emptyState();
+  old.version = 20;
+  delete old.reading;
+  old.books = [book('1')];
+  const state = tracker.validateState(old);
+  assert.deepEqual(state.reading, { dailyGoal: null, entries: [] });
+  state.reading = { dailyGoal: 30, entries: [
+    { id: 'a', date: '2024-02-29', minutes: 10, bookId: '1' },
+    { id: 'b', date: '2024-02-29', minutes: 20, bookId: null },
+  ] };
+  assert.deepEqual(tracker.validateState(JSON.parse(JSON.stringify(state))).reading, state.reading);
+  const reject = reading => assert.throws(() => tracker.validateState({ ...state, reading }));
+  reject(undefined);
+  reject({ ...state.reading, dailyGoal: 0 });
+  reject({ ...state.reading, entries: [state.reading.entries[0], state.reading.entries[0]] });
+  reject({ ...state.reading, entries: [{ ...state.reading.entries[0], date: '2023-02-29' }] });
+  reject({ ...state.reading, entries: [{ ...state.reading.entries[0], minutes: 0 }] });
+  reject({ ...state.reading, entries: [{ ...state.reading.entries[0], bookId: 'missing' }] });
+  reject({ ...state.reading, entries: [{ ...state.reading.entries[0], minutes: 1440 }, state.reading.entries[1]] });
+  assert.throws(() => tracker.validateState({ ...state, version: 25 }), /version/);
 });
 
 test('ranking favors liked authors, genres and shared themes and penalizes dislikes', () => {

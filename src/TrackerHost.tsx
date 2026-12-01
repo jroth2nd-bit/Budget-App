@@ -7,6 +7,8 @@ import tracker from './tracker/tracker.js';
 import WeightTracker from './tracker/WeightTracker';
 import BookTracker from './tracker/BookTracker';
 import StoicTracker from './tracker/StoicTracker';
+import IdeaTracker, { type IdeaTrackerHandle } from './tracker/IdeaTracker';
+import ChoreTracker, { type ChoreTrackerHandle } from './tracker/ChoreTracker';
 import type { BookTrackerHandle } from './tracker/BookTracker';
 import type { WeightActionState, WeightTrackerHandle } from './tracker/WeightTracker';
 import type { TrackerState } from './tracker/tracker.js';
@@ -21,6 +23,7 @@ export type TrackerBackupHandle = {
   current: () => Promise<string | null>;
   restore: (expected: string | null, data: TrackerState) => Promise<void>;
   openAdd: () => void;
+  openBookAdd: () => void;
   openWeightPlan: () => void;
   openWeightWeighIn: () => void;
 };
@@ -35,7 +38,7 @@ function readCache(raw: string): Cache {
   return { revision: value.revision, data: value.data, dirty: value.dirty };
 }
 
-const TrackerHost = forwardRef<TrackerBackupHandle, { page: TrackerPage | null; userId?: string; showRecovery?: boolean; showSummary?: boolean; onSummary: (summary: TrackerSummary) => void; onActionReady: (ready: boolean) => void; onBeltChange: (belt: BeltTheme) => void; onWeightActionState: (state: WeightActionState) => void }>(function TrackerHost({ page, userId, showRecovery, showSummary, onSummary, onActionReady, onBeltChange, onWeightActionState }, ref) {
+const TrackerHost = forwardRef<TrackerBackupHandle, { page: TrackerPage | null; userId?: string; showRecovery?: boolean; showSummary?: boolean; onSummary: (summary: TrackerSummary) => void; onActionReady: (ready: boolean) => void; onBookActionReady: (ready: boolean) => void; onBeltChange: (belt: BeltTheme) => void; onWeightActionState: (state: WeightActionState) => void }>(function TrackerHost({ page, userId, showRecovery, showSummary, onSummary, onActionReady, onBookActionReady, onBeltChange, onWeightActionState }, ref) {
   const [phase, setPhase] = useState<'loading' | 'ready' | 'saving' | 'error'>('loading');
   const [message, setMessage] = useState('');
   const [recovery, setRecovery] = useState<string | null>(null);
@@ -43,10 +46,14 @@ const TrackerHost = forwardRef<TrackerBackupHandle, { page: TrackerPage | null; 
   const bridge = useRef<TrackerStorage>();
   const recoveryCache = useRef<string | null>(null);
   const canDiscardCache = useRef(false);
-  const backupActions = useRef<Omit<TrackerBackupHandle, 'openAdd' | 'openWeightPlan' | 'openWeightWeighIn'>>();
+  const backupActions = useRef<Omit<TrackerBackupHandle, 'openAdd' | 'openBookAdd' | 'openWeightPlan' | 'openWeightWeighIn'>>();
   const viewRef = useRef<TrackerViewHandle>(null);
   const weightRef = useRef<WeightTrackerHandle>(null);
   const bookRef = useRef<BookTrackerHandle>(null);
+  const ideaRef = useRef<IdeaTrackerHandle>(null);
+  const choreRef = useRef<ChoreTrackerHandle>(null);
+  const [bookVersion, setBookVersion] = useState(0);
+  const [weightVersion, setWeightVersion] = useState(0);
   const cacheKey = userId ? `budget-app-tracker-cache:${userId}` : '';
 
   useEffect(() => {
@@ -227,7 +234,8 @@ const TrackerHost = forwardRef<TrackerBackupHandle, { page: TrackerPage | null; 
   }, [showSummary, phase, message, onSummary]);
 
   useImperativeHandle(ref, () => ({
-    openAdd: () => page === 'book-tracker' ? bookRef.current?.openAdd() : viewRef.current?.openAdd(),
+    openAdd: () => page === 'book-tracker' ? bookRef.current?.openAdd() : page === 'idea-tracker' ? ideaRef.current?.openAdd() : page === 'chore-tracker' ? choreRef.current?.openAdd() : viewRef.current?.openAdd(),
+    openBookAdd: () => bookRef.current?.openAdd(),
     openWeightPlan: () => weightRef.current?.openPlan(),
     openWeightWeighIn: () => weightRef.current?.openWeighIn(),
     snapshot: () => {
@@ -269,8 +277,8 @@ const TrackerHost = forwardRef<TrackerBackupHandle, { page: TrackerPage | null; 
   };
 
   return (
-    <section hidden={!page && !showRecovery} className="trackerHost" aria-label="Tracker">
-      {phase === 'loading' && <p role="status">Loading tracker…</p>}
+    <section hidden={!page && !showRecovery && !showSummary} className="trackerHost" aria-label="Tracker">
+      {phase === 'loading' && (page || showRecovery) && <p role="status">Loading tracker…</p>}
       {phase === 'error' && <div role="alert" className="trackerError">
         <p>{message}</p>
         {recovery && <button type="button" onClick={exportRecovery}>Export recovery backup</button>}
@@ -282,9 +290,17 @@ const TrackerHost = forwardRef<TrackerBackupHandle, { page: TrackerPage | null; 
           ? <WeightTracker ref={weightRef} storage={bridge.current} onActionState={onWeightActionState} />
           : page === 'daily-stoic'
             ? <StoicTracker storage={bridge.current} />
+            : page === 'idea-tracker'
+            ? <IdeaTracker ref={ideaRef} storage={bridge.current} onActionReady={onActionReady} />
+            : page === 'chore-tracker'
+            ? <ChoreTracker ref={choreRef} storage={bridge.current} onActionReady={onActionReady} />
             : page === 'book-tracker'
             ? <BookTracker ref={bookRef} storage={bridge.current} onActionReady={onActionReady} />
             : <TrackerView ref={viewRef} key={page} page={page} storage={bridge.current} onActionReady={onActionReady} onBeltChange={onBeltChange} />)}
+      </>}
+      {(phase === 'ready' || phase === 'saving') && showSummary && bridge.current && <>
+        <WeightTracker key={weightVersion} ref={weightRef} storage={bridge.current} onActionState={onWeightActionState} dialogOnly onSaved={data => { onSummary({ status: 'ready', data }); setBookVersion(version => version + 1); }} />
+        <BookTracker key={bookVersion} ref={bookRef} storage={bridge.current} onActionReady={onBookActionReady} dialogOnly onSaved={data => { onSummary({ status: 'ready', data }); setWeightVersion(version => version + 1); }} />
       </>}
     </section>
   );

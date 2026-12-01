@@ -122,8 +122,8 @@ test('belt rank bar shows the selected number of stripes for every belt color', 
   const belt = bjj.locator('#bjj-belt-display');
   const bar = belt.locator('.bjj-rank-bar');
   for (const [color, background] of [
-    ['White', 'rgb(231, 238, 240)'], ['Blue', 'rgb(120, 197, 255)'],
-    ['Purple', 'rgb(211, 166, 255)'], ['Brown', 'rgb(231, 180, 135)'],
+    ['White', 'rgb(230, 236, 237)'], ['Blue', 'rgb(121, 168, 255)'],
+    ['Purple', 'rgb(193, 154, 245)'], ['Brown', 'rgb(201, 157, 125)'],
     ['Black', 'rgb(23, 25, 29)'],
   ]) {
     await bjj.locator('#bjj-belt').selectOption(color);
@@ -187,13 +187,13 @@ for (const width of [320, 1440]) {
     }
     await expect(indicator('Empty')).toHaveCSS('color', 'rgb(169, 189, 195)');
     for (const name of ['Description only', 'Video only', 'Both']) {
-      await expect(indicator(name)).toHaveCSS('color', 'rgb(120, 197, 255)');
+      await expect(indicator(name)).toHaveCSS('color', 'rgb(121, 168, 255)');
     }
     await indicator('Empty').click();
     await list.getByLabel('Edit description for Empty').click();
     await bjj.locator('#bjj-text').fill('New notes');
     await bjj.getByRole('button', { name: 'Save description' }).click();
-    await expect(indicator('Empty')).toHaveCSS('color', 'rgb(120, 197, 255)');
+    await expect(indicator('Empty')).toHaveCSS('color', 'rgb(121, 168, 255)');
     await list.getByLabel('Edit description for Empty').click();
     await bjj.locator('#bjj-text').fill('');
     await bjj.getByRole('button', { name: 'Save description' }).click();
@@ -201,7 +201,7 @@ for (const width of [320, 1440]) {
     const video = list.getByLabel('Video link for Empty');
     await video.fill('https://youtu.be/new');
     await video.dispatchEvent('change');
-    await expect(indicator('Empty')).toHaveCSS('color', 'rgb(120, 197, 255)');
+    await expect(indicator('Empty')).toHaveCSS('color', 'rgb(121, 168, 255)');
     await list.getByLabel('Video link for Empty').fill('');
     await list.getByLabel('Video link for Empty').dispatchEvent('change');
     await expect(indicator('Empty')).toHaveCSS('color', 'rgb(169, 189, 195)');

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useState, type FormEvent } from 'react';
 import {
   Bar,
   CartesianGrid,
@@ -42,6 +42,7 @@ interface IncomeHistoryProps {
   data: IncomeHistoryData;
   onChange: (data: IncomeHistoryData) => void;
 }
+export type IncomeHistoryHandle = { openAdd(): void };
 
 type ChartRow = Omit<IncomeHistoryEntry, 'annualIncome' | 'age'> & {
   annualIncome: number | null;
@@ -129,7 +130,7 @@ function SalaryWhatIf({ latest, annualGoals, onClose }: {
   );
 }
 
-export default function IncomeHistory({ data, onChange }: IncomeHistoryProps) {
+const IncomeHistory = forwardRef<IncomeHistoryHandle, IncomeHistoryProps>(function IncomeHistory({ data, onChange }, ref) {
   const [effectiveDate, setEffectiveDate] = useState(todayKey);
   const [age, setAge] = useState('');
   const [goalYear, setGoalYear] = useState(String(today.getFullYear()));
@@ -248,6 +249,10 @@ export default function IncomeHistory({ data, onChange }: IncomeHistoryProps) {
     setNotes('');
     setEditingId(null);
   };
+
+  useImperativeHandle(ref, () => ({
+    openAdd: () => { resetForm(); setSalaryFormOpen(true); },
+  }));
 
   const startEditing = (entry: IncomeHistoryEntry) => {
     setEditingId(entry.id);
@@ -455,9 +460,6 @@ export default function IncomeHistory({ data, onChange }: IncomeHistoryProps) {
         )}
       </div>
 
-      <div className="chartCard">
-        <button type="button" className="primary" onClick={() => { resetForm(); setSalaryFormOpen(true); }}>Add salary change</button>
-      </div>
       {salaryFormOpen && <FormDialog title={editingId ? 'Edit salary change' : 'Add salary change'} onClose={() => { resetForm(); setSalaryFormOpen(false); }}>
       <form className="incomeHistoryForm" onSubmit={saveEntry}>
         <div className="incomeHistoryFormHead">
@@ -521,7 +523,7 @@ export default function IncomeHistory({ data, onChange }: IncomeHistoryProps) {
         </div>
         <p className="incomeHistoryEstimateNote">Paycheck and monthly take-home estimates use 66.6% of gross salary and 26 biweekly paychecks a year. Monthly amounts are averages; actual months may have two or three paychecks.</p>
         {data.entries.length === 0 ? (
-          <div className="incomeHistoryTableEmpty">No entries yet. Add your first salary change above.</div>
+          <div className="incomeHistoryTableEmpty">No entries yet. Add your first salary change at the top of the page.</div>
         ) : (
           <div className="incomeHistoryList">
             {[...historyRows].reverse().map(entry => (
@@ -562,4 +564,6 @@ export default function IncomeHistory({ data, onChange }: IncomeHistoryProps) {
       </div>
     </section>
   );
-}
+});
+
+export default IncomeHistory;

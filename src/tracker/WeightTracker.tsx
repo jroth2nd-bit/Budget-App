@@ -5,6 +5,7 @@ import FormDialog from '../FormDialog';
 import tracker from './tracker.js';
 import { addMonths, dateNumber, dateString, expectedWeight, makePlan, monthsBetween, projection, trackStatus, validDate } from './weight.js';
 import type { WeightData, WeightPlan, WeighIn } from './weight.js';
+import type { TrackerState } from './tracker.js';
 import './weight.css';
 
 const KEY = 'mercy-ledger-v1';
@@ -21,7 +22,7 @@ const reached = (plan: WeightPlan, weight: number) => plan.type === 'bulk' ? wei
 export type WeightTrackerHandle = { openPlan(): void; openWeighIn(): void };
 export type WeightActionState = { ready: boolean; hasPlans: boolean; hasActivePlan: boolean };
 
-const WeightTracker = forwardRef<WeightTrackerHandle, { storage: TrackerStorage; onActionState: (state: WeightActionState) => void }>(function WeightTracker({ storage, onActionState }, ref) {
+const WeightTracker = forwardRef<WeightTrackerHandle, { storage: TrackerStorage; onActionState: (state: WeightActionState) => void; dialogOnly?: boolean; onSaved?: (state: TrackerState) => void }>(function WeightTracker({ storage, onActionState, dialogOnly, onSaved }, ref) {
   const [snapshot, setSnapshot] = useState(() => {
     try {
       const raw = storage.getItem(KEY);
@@ -105,6 +106,7 @@ const WeightTracker = forwardRef<WeightTrackerHandle, { storage: TrackerStorage;
       storage.setItem(KEY, raw);
       setSnapshot({ raw, state, error: '' });
       setError('');
+      onSaved?.(state);
       return true;
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
@@ -221,7 +223,8 @@ const WeightTracker = forwardRef<WeightTrackerHandle, { storage: TrackerStorage;
     </div><div className="weightActions"><button className="primary" type="submit">Save weigh-in</button><button type="button" onClick={closeForm}>Cancel</button></div>
   </form>;
 
-  if (!snapshot.state || !data) return <p role="alert">{snapshot.error}</p>;
+  if (!snapshot.state || !data) return dialogOnly ? null : <p role="alert">{snapshot.error}</p>;
+  if (dialogOnly) return form === 'weigh-in' ? <FormDialog title="Add weigh-in" onClose={closeForm}>{entryForm}</FormDialog> : null;
   return <div className="weightPage">
     {error && !form && !editing && <p className="weightError" role="alert">{error}</p>}
     {form === 'plan' && <FormDialog title={editingPlan ? 'Edit plan' : historical ? 'Add past plan' : 'New plan'} onClose={closeForm}><form onSubmit={submitPlan} className="weightForm"><p>Choose a start date and planned end date. Target weight is calculated at 2 lb/month for a bulk or 5 lb/month for a cut.</p>{editingPlan && <p>Saving recalculates the target at the fixed rate and updates linked weigh-in comparisons; actual measurements do not change. Current saved target: {pounds(editingPlan.targetWeight)}.</p>}{error && <p className="weightError" role="alert">{error}</p>}<div className="weightFormGrid">
@@ -243,12 +246,10 @@ const WeightTracker = forwardRef<WeightTrackerHandle, { storage: TrackerStorage;
       <div className="weightStats">
         <Metric name="Starting weight" value={pounds(active.startWeight)} detail={formatDate(active.startDate)} />
         <Metric name="Current weight" value={pounds(latest?.weight)} detail={latest ? `Latest: ${formatDate(latest.date)}` : 'No weigh-ins yet'} />
-        <Metric name="Target weight" value={pounds(active.targetWeight)} detail={`Planned end: ${formatDate(active.plannedEndDate)}`} />
         <Metric name="Expected today" value={pounds(expectedWeight(active, today))} />
-        <Metric name="Actual weight today" value={pounds(latest?.weight)} detail={latest ? `Latest recorded: ${formatDate(latest.date)}` : 'No weigh-ins yet'} />
+        <Metric name="Target weight" value={pounds(active.targetWeight)} detail={`Planned end: ${formatDate(active.plannedEndDate)}`} />
         <Metric name="Difference" value={comparison === null ? '—' : `${comparison > 0 ? '+' : ''}${comparison.toFixed(1)} lb`} detail={planEntry ? `Compared on ${formatDate(planEntry.date)}` : 'No weigh-in in this plan'} />
         <Metric name="Days remaining" value={String(Math.max(0, dateNumber(active.plannedEndDate) - dateNumber(today)))} />
-        <Metric name="Planned end" value={formatDate(active.plannedEndDate)} />
         <Metric name="Current monthly pace" value={pace(trend?.currentMonthlyRate)} detail={`Difference from target pace: ${pace(trend?.differenceRate)}`} />
         <Metric name="Target monthly pace" value={pace(targetPace)} />
       </div>
