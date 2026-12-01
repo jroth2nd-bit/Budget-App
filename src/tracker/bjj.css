@@ -26,7 +26,7 @@
 .bjj-belt-heading { padding: 0; margin-bottom: auto; }
 .bjj-belt-heading h2 { margin: 0; font-size: 14px; font-weight: 500; }
 .bjj-belt-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 12px 0; }
-.bjj-belt-controls select { min-width: 0; padding: 6px 8px; font-size: 12px; border: none; background: transparent; }
+.bjj-belt-controls select { min-width: 0; padding: 6px 8px; font-size: 12px; border: none !important; background: transparent !important; }
 .bjj-belt-display { display: flex; align-items: stretch; gap: 2px; background: transparent; border: none; width: 100%; height: 24px; padding: 2px; justify-content: flex-end; margin-top: auto; }
 .bjj-rank-bar { display: flex; align-items: stretch; gap: 2px; width: 100%; }
 .bjj-stripe { background: var(--belt-accent); border-radius: 1px; flex: 1; }
