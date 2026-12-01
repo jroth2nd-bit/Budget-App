@@ -37,16 +37,6 @@
   position: relative; isolation: isolate; border: 1px solid transparent;
   border-radius: 0; background: transparent; box-shadow: none;
 }
-.tracker-surface :is(.bjj-belt-section, .bjj-daily-review-section, .bjj-priorities-panel) {
-  background: var(--tile-texture), var(--tile-base);
-  border: 1px solid var(--tile-border, var(--border));
-  border-radius: var(--radius);
-}
-.tracker-surface :is(.bjj-belt-section, .bjj-daily-review-section, .bjj-priorities-panel)::before,
-.tracker-surface :is(.bjj-belt-section, .bjj-daily-review-section, .bjj-priorities-panel)::after {
-  content: none !important;
-  display: none !important;
-}
 .tracker-surface :is(.compact-panel, .mercy-card)::before,
 .tracker-surface :is(.compact-panel, .mercy-card)::after {
   content: ""; position: absolute; inset: -1px; pointer-events: none;
