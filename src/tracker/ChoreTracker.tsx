@@ -8,7 +8,6 @@ import { dateNumber } from './weight.js';
 import './chores.css';
 
 const KEY = 'mercy-ledger-v1';
-const suggestions = ['Vacuum floors', 'Mop floors', 'Clean bathroom', 'Clean kitchen', 'Wash bedding', 'Do laundry', 'Dust surfaces', 'Take out trash', 'Clean refrigerator', 'Change air filter', 'Clean windows', 'Yard work'];
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 const emptyChore = (title = ''): Chore => ({ id: crypto.randomUUID(), title, description: '', notes: '', dueDate: null, recurring: true, reminderDays: null, completions: [] });
 
@@ -149,11 +148,6 @@ const ChoreTracker = forwardRef<ChoreTrackerHandle, { storage: TrackerStorage; o
         <details className="choreCompleted"><summary>Completed one-time chores ({completed.length})</summary>
           {completed.filter(matches).length ? <ul className="choreList">{completed.filter(matches).map(renderChore)}</ul> : <p className="choreEmpty">{completed.length ? 'No completed chores match your search.' : 'No completed one-time chores yet.'}</p>}
         </details>
-      </section>
-      <section className="card chorePanel" aria-labelledby="chore-suggestions-title">
-        <h2 id="chore-suggestions-title">Chore suggestions</h2>
-        <p className="choreHint">Choose a suggestion to customize it before adding it to your list.</p>
-        <div className="choreSuggestions">{suggestions.map(title => <button key={title} type="button" onClick={() => { setError(''); setDraft({ chore: emptyChore(title), isNew: true }); }}>+ {title}</button>)}</div>
       </section>
     </>}
     {draft && <ChoreForm key={draft.chore.id} initial={draft.chore} isNew={draft.isNew} error={error} onSave={saveChore} onClose={() => { setDraft(null); setError(''); }} />}
