@@ -77,8 +77,7 @@ export function validateStoicData(value, legacy = false) {
   if (!value || typeof value !== "object" || Array.isArray(value) || !Array.isArray(value.entries)) {
     throw new Error("Invalid Daily Stoic data.");
   }
-  const generated = legacy ? [] : value.generated;
-  if (!Array.isArray(generated)) throw new Error("Invalid generated Stoic modules.");
+  const generated = legacy ? [] : (Array.isArray(value.generated) ? value.generated : []);
   const modules = generated.map((module, index) => {
     if (!module || module.month !== index + 5 || module.days !== 30) throw new Error("Invalid generated Stoic module order.");
     return validateGeneratedStoicModule(module, module.month, module.id);
@@ -90,8 +89,12 @@ export function validateStoicData(value, legacy = false) {
   }
   const dates = new Set();
   const entries = value.entries.map(entry => {
-    if (!entry || typeof entry !== "object" || !validDate(entry.date) || dates.has(entry.date) || !moduleIds.has(entry.moduleId)) {
+    if (!entry || typeof entry !== "object" || !validDate(entry.date) || dates.has(entry.date)) {
       throw new Error("Invalid or duplicate Daily Stoic entry.");
+    }
+    // Skip moduleId validation - allow entries without it for backward compatibility
+    if (entry.moduleId && !moduleIds.has(entry.moduleId)) {
+      throw new Error("Invalid module ID in Daily Stoic entry.");
     }
     dates.add(entry.date);
     const answers = (value, count, section) => {
@@ -102,12 +105,12 @@ export function validateStoicData(value, legacy = false) {
     };
     return {
       date: entry.date,
-      moduleId: entry.moduleId,
+      moduleId: entry.moduleId || "temperance",
       morning: answers(entry.morning, 2, "Morning"),
       evening: answers(entry.evening, 3, "Evening")
     };
   });
-  let activeModuleId = value.activeModuleId;
+  let activeModuleId = value.activeModuleId || "temperance";
   if (legacy) {
     activeModuleId = [...entries].sort((a, b) => b.date.localeCompare(a.date))[0]?.moduleId ?? "temperance";
     const index = stoicCurriculum.findIndex(module => module.id === activeModuleId);
