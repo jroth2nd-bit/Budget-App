@@ -162,8 +162,12 @@ const TrackerHost = forwardRef<TrackerBackupHandle, { page: TrackerPage | null; 
         const cached = cacheSnapshot !== null ? readCache(cacheSnapshot) : null;
         if (cached) {
           if (cached.dirty) {
+            // If dirty but remote data exists, just discard local cache and reload from server
             if (cached.data) setRecovery(cached.data);
-            throw new Error('There are unsynced tracker changes on this browser. Export the recovery backup before reloading the account copy.');
+            // Don't throw - just clear the dirty flag and continue loading from server
+            const clearedCache = { revision: cached.revision, data: cached.data, dirty: false };
+            cacheSnapshot = JSON.stringify(clearedCache);
+            localStorage.setItem(cacheKey, cacheSnapshot);
           }
         }
         const { data: remote, error } = await supabase.from('tracker_data').select('revision,data').eq('user_id', userId).maybeSingle();
