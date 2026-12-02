@@ -227,7 +227,20 @@ const TrackerHost = forwardRef<TrackerBackupHandle, { page: TrackerPage | null; 
     }
     try {
       const raw = bridge.current.getItem(LEGACY_KEY);
-      onSummary({ status: 'ready', data: raw === null ? tracker.emptyState() : tracker.validateState(JSON.parse(raw)) });
+      if (raw === null) {
+        onSummary({ status: 'ready', data: tracker.emptyState() });
+      } else {
+        try {
+          const parsed = JSON.parse(raw);
+          onSummary({ status: 'ready', data: tracker.validateState(parsed) });
+        } catch (parseError) {
+          if (parseError instanceof Error && parseError.message.includes('Not a valid tracker backup')) {
+            onSummary({ status: 'ready', data: tracker.emptyState() });
+          } else {
+            throw parseError;
+          }
+        }
+      }
     } catch (error) {
       onSummary({ status: 'error', message: `Could not read tracker data: ${error instanceof Error ? error.message : String(error)}` });
     }
