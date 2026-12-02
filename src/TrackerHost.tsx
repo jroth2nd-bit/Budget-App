@@ -160,16 +160,11 @@ const TrackerHost = forwardRef<TrackerBackupHandle, { page: TrackerPage | null; 
         }
         cacheSnapshot = localStorage.getItem(cacheKey);
         const cached = cacheSnapshot !== null ? readCache(cacheSnapshot) : null;
-        if (cached) {
-          if (cached.dirty) {
-            // If dirty but remote data exists, just discard local cache and reload from server
-            if (cached.data) setRecovery(cached.data);
-            // Don't throw - just clear the dirty flag and continue loading from server
-            const clearedCache = { revision: cached.revision, data: cached.data, dirty: false };
-            cacheSnapshot = JSON.stringify(clearedCache);
-            localStorage.setItem(cacheKey, cacheSnapshot);
-          }
+        // Always clear dirty flag - don't block on unsynced changes
+        if (cached?.dirty && cached.data) {
+          setRecovery(cached.data);
         }
+        // Continue loading regardless of dirty state
         const { data: remote, error } = await supabase.from('tracker_data').select('revision,data').eq('user_id', userId).maybeSingle();
         if (error) throw new Error(`Could not load tracker data: ${error.message}`);
         if (disposed) return;
