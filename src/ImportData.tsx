@@ -26,7 +26,7 @@ const targets: Array<{ value: ImportTarget; label: string }> = [
   { value: 'mercy-pulls', label: 'Mercy Tracker pulls' },
   { value: 'demon-lord', label: 'Mercy Tracker reward days' },
   { value: 'champions', label: 'Champion Builds Tracker' },
-  { value: 'bjj-skills', label: 'BJJ Tracker' },
+  { value: 'bjj-skills', label: 'BJJ skills (legacy data only)' },
 ];
 
 const transactionFields: ImportField[] = [

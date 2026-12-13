@@ -2,13 +2,14 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { supabase } from './supabase';
 import TrackerView, { type TrackerViewHandle } from './tracker/TrackerView';
 import type { TrackerPage } from './tracker/TrackerView';
-import type { BeltTheme } from './tracker/bjj.js';
+import type { BeltTheme } from './tracker/bjjTypes';
 import tracker from './tracker/tracker.js';
 import WeightTracker from './tracker/WeightTracker';
 import BookTracker from './tracker/BookTracker';
 import StoicTracker from './tracker/StoicTracker';
 import IdeaTracker, { type IdeaTrackerHandle } from './tracker/IdeaTracker';
 import ChoreTracker, { type ChoreTrackerHandle } from './tracker/ChoreTracker';
+import BjjTracker, { type BjjTrackerHandle } from './tracker/BjjTracker';
 import type { BookTrackerHandle } from './tracker/BookTracker';
 import type { WeightActionState, WeightTrackerHandle } from './tracker/WeightTracker';
 import type { TrackerState } from './tracker/tracker.js';
@@ -52,6 +53,7 @@ const TrackerHost = forwardRef<TrackerBackupHandle, { page: TrackerPage | null; 
   const bookRef = useRef<BookTrackerHandle>(null);
   const ideaRef = useRef<IdeaTrackerHandle>(null);
   const choreRef = useRef<ChoreTrackerHandle>(null);
+  const bjjRef = useRef<BjjTrackerHandle>(null);
   const [bookVersion, setBookVersion] = useState(0);
   const [weightVersion, setWeightVersion] = useState(0);
   const cacheKey = userId ? `budget-app-tracker-cache:${userId}` : '';
@@ -246,7 +248,7 @@ const TrackerHost = forwardRef<TrackerBackupHandle, { page: TrackerPage | null; 
   }, [showSummary, phase, message, onSummary]);
 
   useImperativeHandle(ref, () => ({
-    openAdd: () => page === 'book-tracker' ? bookRef.current?.openAdd() : page === 'idea-tracker' ? ideaRef.current?.openAdd() : page === 'chore-tracker' ? choreRef.current?.openAdd() : viewRef.current?.openAdd(),
+    openAdd: () => page === 'bjj-skills' ? bjjRef.current?.openAdd() : page === 'book-tracker' ? bookRef.current?.openAdd() : page === 'idea-tracker' ? ideaRef.current?.openAdd() : page === 'chore-tracker' ? choreRef.current?.openAdd() : viewRef.current?.openAdd(),
     openBookAdd: () => bookRef.current?.openAdd(),
     openWeightPlan: () => weightRef.current?.openPlan(),
     openWeightWeighIn: () => weightRef.current?.openWeighIn(),
@@ -290,13 +292,17 @@ const TrackerHost = forwardRef<TrackerBackupHandle, { page: TrackerPage | null; 
 
   return (
     <section hidden={!page && !showRecovery && !showSummary} className="trackerHost" aria-label="Tracker">
-      {phase === 'loading' && (page || showRecovery) && <p role="status">Loading tracker…</p>}
-      {phase === 'error' && <div role="alert" className="trackerError">
+      {phase === 'loading' && ((page && page !== 'bjj-skills') || showRecovery) && <p role="status">Loading tracker…</p>}
+      {phase === 'error' && (page !== 'bjj-skills' || showRecovery) && <div role="alert" className="trackerError">
         <p>{message}</p>
         {recovery && <button type="button" onClick={exportRecovery}>Export recovery backup</button>}
         {userId && <button type="button" onClick={reloadAccountCopy}>Reload account copy</button>}
       </div>}
-      {(phase === 'ready' || phase === 'saving') && page && <>
+      {page === 'bjj-skills' && <>
+        <p className="trackerSync" role="status">BJJ: local only</p>
+        <BjjTracker ref={bjjRef} onBeltChange={onBeltChange} onActionReady={onActionReady} />
+      </>}
+      {(phase === 'ready' || phase === 'saving') && page && page !== 'bjj-skills' && <>
         <p className="trackerSync" role="status">{userId ? (phase === 'saving' ? 'Tracker: saving to account…' : 'Tracker: account sync ready') : 'Tracker: local only'}</p>
         {bridge.current && (page === 'weight-tracker'
           ? <WeightTracker ref={weightRef} storage={bridge.current} onActionState={onWeightActionState} />
@@ -308,7 +314,7 @@ const TrackerHost = forwardRef<TrackerBackupHandle, { page: TrackerPage | null; 
             ? <ChoreTracker ref={choreRef} storage={bridge.current} onActionReady={onActionReady} />
             : page === 'book-tracker'
             ? <BookTracker ref={bookRef} storage={bridge.current} onActionReady={onActionReady} />
-            : <TrackerView ref={viewRef} key={page} page={page} storage={bridge.current} onActionReady={onActionReady} onBeltChange={onBeltChange} />)}
+            : <TrackerView ref={viewRef} key={page} page={page} storage={bridge.current} onActionReady={onActionReady} />)}
       </>}
       {(phase === 'ready' || phase === 'saving') && showSummary && bridge.current && <>
         <WeightTracker key={weightVersion} ref={weightRef} storage={bridge.current} onActionState={onWeightActionState} dialogOnly onSaved={data => { onSummary({ status: 'ready', data }); setBookVersion(version => version + 1); }} />

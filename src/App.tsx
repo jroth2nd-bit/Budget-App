@@ -18,7 +18,7 @@ import IncomeHistory, { type IncomeHistoryHandle } from './IncomeHistory';
 import TrackerHost, { type TrackerBackupHandle, type TrackerSummary } from './TrackerHost';
 import OverviewDashboard, { overviewCards } from './OverviewDashboard';
 import type { WeightActionState } from './tracker/WeightTracker';
-import type { BeltTheme } from './tracker/bjj.js';
+import type { BeltTheme } from './tracker/bjjTypes';
 import { isThemePresetId, readThemePreference, THEME_STORAGE_KEY } from './themePresets';
 
 type TrackerPage = 'mercy-ledger' | 'champion-builds' | 'bjj-skills' | 'weight-tracker' | 'book-tracker' | 'daily-stoic' | 'idea-tracker' | 'chore-tracker';
@@ -354,7 +354,7 @@ function BudgetApp({ userId, onSignOut }: { userId?: string; onSignOut?: () => v
     : page === 'income-history'
       ? <button className="primary" onClick={() => salaryHistory.current?.openAdd()}>Add salary change</button>
     : page === 'champion-builds' || page === 'bjj-skills' || page === 'book-tracker' || page === 'idea-tracker' || page === 'chore-tracker'
-      ? <button className="primary" disabled={!trackerActionReady} onClick={() => trackerBackup.current?.openAdd()}>{page === 'champion-builds' ? 'Add champion' : page === 'book-tracker' ? 'Add Book' : page === 'idea-tracker' ? 'Add idea' : page === 'chore-tracker' ? 'Add chore' : 'Add skill'}</button>
+      ? <button className="primary" disabled={!trackerActionReady} onClick={() => trackerBackup.current?.openAdd()}>{page === 'champion-builds' ? 'Add champion' : page === 'book-tracker' ? 'Add Book' : page === 'idea-tracker' ? 'Add idea' : page === 'chore-tracker' ? 'Add chore' : 'Add move'}</button>
       : page === 'weight-tracker'
         ? <div className="weightHeaderActions"><button className="primary" disabled={!weightActions.ready} onClick={() => trackerBackup.current?.openWeightPlan()}>{weightActions.hasActivePlan ? 'Start a different plan' : 'Start a plan'}</button><button disabled={!weightActions.ready || !weightActions.hasPlans} onClick={() => trackerBackup.current?.openWeightWeighIn()}>Add weigh-in</button></div>
       : null;

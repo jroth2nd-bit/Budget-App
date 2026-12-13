@@ -1,0 +1,47 @@
+.bjjLocal { display: grid; gap: 16px; min-width: 0; }
+.bjjLocal .card { padding: 20px; border: 1px solid var(--border); background: var(--tile-texture), var(--tile-base); }
+.bjjLocal h2, .bjjLocal h3, .bjjLocal p { margin: 0; }
+.bjjLocal p + p { margin-top: 8px; }
+.bjjLocalNotice, .bjjSource { color: var(--muted); font-size: 0.85rem; }
+.bjjError { color: var(--danger, #e96363); }
+.bjjEyebrow { color: var(--accent); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; }
+.bjjRank { display: grid; grid-template-columns: minmax(0, 1fr) minmax(140px, 2fr) auto; align-items: center; gap: 20px; }
+.bjjRank p:not(.bjjEyebrow) { color: var(--muted); margin-top: 6px; }
+.bjjBelt { height: 38px; border: 1px solid var(--border-strong); border-radius: 2px; display: flex; justify-content: flex-end; align-items: stretch; padding-right: 14px; }
+.bjjBelt-white { background: #e6eced; }.bjjBelt-blue { background: #3775d6; }.bjjBelt-purple { background: #8956b2; }
+.bjjBelt-brown { background: #865335; }.bjjBelt-black { background: #191b20; }
+.bjjBeltBar { width: 76px; background: #101113; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.bjjBeltBar i { display: block; width: 6px; height: 100%; background: white; }
+.bjjSectionHead { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+.bjjReview > p { color: var(--muted); }
+.bjjReviewCard { margin-top: 14px; display: grid; gap: 8px; border: 1px solid var(--border-strong); border-left: 4px solid var(--accent); padding: 16px; background: var(--surface-2); overflow-wrap: anywhere; }
+.bjjReviewCard p + p { margin: 0; }
+.bjjNotes { white-space: pre-wrap; }
+.bjjActions { display: flex; flex-wrap: wrap; gap: 8px; }
+.bjjFilters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 12px 0; margin: 0; border: 0; }
+.bjjFilters legend { font-weight: 600; }
+.bjjLocal label, .bjjForm label { display: grid; gap: 5px; }
+.bjjLocal select, .bjjLocal input:not([type="checkbox"]), .bjjForm select, .bjjForm input:not([type="checkbox"]), .bjjForm textarea { width: 100%; min-width: 0; }
+.bjjCheckbox { display: flex !important; align-items: center; gap: 7px; }
+.bjjSearch { max-width: 420px; margin: 12px 0; }
+.bjjGroup { border-top: 1px solid var(--border); }
+.bjjGroup summary { cursor: pointer; padding: 12px 0; font-weight: 700; }
+.bjjGroup summary span { color: var(--muted); font-weight: 400; }
+.bjjGroup ul, .bjjLinks { margin: 0; padding: 0; list-style: none; }
+.bjjGroup li { border-top: 1px solid var(--border); }
+.bjjMoveButton { width: 100%; text-align: left; display: flex; justify-content: space-between; gap: 16px; padding: 12px; border: 0; background: transparent; color: var(--text); }
+.bjjMoveButton > span { min-width: 0; overflow-wrap: anywhere; }
+.bjjMoveButton small { display: block; margin-top: 3px; color: var(--muted); }
+.bjjMoveButton small.bjjBadge { display: inline-block; margin: 2px 4px; padding: 2px 6px; border: 1px solid var(--border-strong); border-radius: 4px; color: var(--text); }
+.bjjLinks a { overflow-wrap: anywhere; color: var(--accent); }
+.bjjForm { display: grid; gap: 12px; }
+.bjjForm fieldset { border: 1px solid var(--border); padding: 10px; }
+.bjjVideoRow { display: grid; grid-template-columns: 1fr 2fr auto; align-items: end; gap: 8px; margin-bottom: 10px; }
+@media (max-width: 700px) {
+  .bjjRank { grid-template-columns: 1fr auto; }
+  .bjjBelt { grid-row: 2; grid-column: 1 / -1; }
+  .bjjSectionHead { align-items: flex-start; flex-wrap: wrap; }
+  .bjjFilters label:not(.bjjCheckbox) { width: 100%; }
+  .bjjMoveButton { flex-direction: column; gap: 6px; }
+  .bjjVideoRow { grid-template-columns: 1fr; }
+}
