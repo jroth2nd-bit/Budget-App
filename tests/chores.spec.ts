@@ -217,7 +217,7 @@ test('existing chores retain history and can be assigned reminder intervals indi
   await form.getByRole('button', { name: 'Save chore' }).click();
   await expect(page.locator('.choreItem').filter({ hasText: 'Legacy' })).toContainText('3 days overdue');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('mercy-ledger-v1')!));
-  expect(saved.version).toBe(24);
+  expect(saved.version).toBe(26);
   expect(saved.chores[0]).toMatchObject({ reminderDays: 7, description: 'Kept', notes: 'Keep notes', completions: [{ id: 'old', date: '2026-07-10' }] });
   expect(saved.chores[1].reminderDays).toBeNull();
   await page.reload();

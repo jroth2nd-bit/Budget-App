@@ -7,6 +7,20 @@ function entry(id, source, rarity, quantity = 1) {
   return { id, createdAt: "2026-01-01T00:00:00.000Z", kind: "shard", source, rarity, quantity };
 }
 
+test("rebuilt BJJ library migrates separately and is validated in tracker backups", () => {
+  const legacy = T.emptyState();
+  legacy.version = 25;
+  assert.equal(T.validateState(legacy).bjjLibrary, null);
+  const library = {
+    version: 1, belt: "blue", stripes: 2, promotionDate: "2024-01-12",
+    moves: [{ id: "move", name: "Armbar", position: "Standing", type: "Submission", notes: "Notes", links: [{ label: "Video", url: "https://example.com" }], blackLotus: true, lastReviewed: "", source: "" }],
+  };
+  const state = T.validateState({ ...T.emptyState(), bjjLibrary: library });
+  assert.deepEqual(T.validateState(JSON.parse(JSON.stringify(state))).bjjLibrary, library);
+  assert.throws(() => T.validateState({ ...state, bjjLibrary: { ...library, moves: [library.moves[0], library.moves[0]] } }), /BJJ move/);
+  assert.throws(() => T.validateState({ ...state, bjjLibrary: undefined }), /BJJ data/);
+});
+
 test("mercy starts on the pull after each threshold and caps at 100", () => {
   for (const rarities of Object.values(T.rules)) {
     for (const rule of Object.values(rarities)) {
@@ -82,7 +96,7 @@ test("battle plans migrate older backups and remain independent in new backups",
   old.current.shards.Ancient = { Legendary: 123 };
   old.soulInventory.mortalStones = 204;
   const migrated = T.validateState(old);
-  assert.equal(migrated.version, 25);
+  assert.equal(migrated.version, 26);
   assert.equal(migrated.battlePlans.event.battles, 0);
   assert.equal(migrated.current.shards.Ancient.Legendary, 123);
   assert.equal(migrated.soulInventory.mortalStones, 204);
@@ -102,7 +116,7 @@ test("legacy backups migrate without losing history or calculated counters", () 
   legacy.starting.Ancient.Legendary = 200;
   legacy.entries = [entry("old", "Ancient", "Rare", 2), { id: "soul", createdAt: "2026-01-01T00:00:00Z", kind: "soul", source: "Mortal", rarity: "Rare", rank: 1, quantity: 3 }];
   const migrated = T.validateState(legacy);
-  assert.equal(migrated.version, 25);
+  assert.equal(migrated.version, 26);
   assert.equal(migrated.entries.length, 2);
   assert.equal(T.calculate(migrated).counters.Ancient.Legendary.count, 202);
   assert.equal(T.calculate(migrated).souls.Mortal, 3);
@@ -241,7 +255,7 @@ test("version 6 backups migrate without losing existing data and version 7 round
   old.current.shards.Void = { Legendary: 123 };
   old.summonPlans.shard.Ancient = { pulls: 10, points: 20 };
   const state = T.validateState(old);
-  assert.equal(state.version, 25);
+  assert.equal(state.version, 26);
   assert.deepEqual(state.clanBoss, []);
   assert.equal(state.current.shards.Void.Legendary, 123);
   assert.deepEqual(state.summonPlans.shard.Ancient, { pulls: 10, points: 20 });
@@ -362,7 +376,7 @@ test("champion builds migrate version 7, validate and round trip alongside exist
   old.clanBoss = [{ date: "2026-03-01", difficulties: { ultra: clanRow(2, 1) } }];
   old.current.shards.Void = { Legendary: 123 };
   const state = T.validateState(old);
-  assert.equal(state.version, 25);
+  assert.equal(state.version, 26);
   assert.deepEqual(state.champions, []);
   assert.equal(state.clanBoss[0].difficulties.ultra.books, 1);
   assert.equal(state.current.shards.Void.Legendary, 123);
@@ -449,7 +463,7 @@ test("BJJ journal migrates existing skills and validates notes without losing hi
   const skill = { id: "armbar", name: "Armbar", type: "Submission", positions: ["Closed guard"], description: "", link: "", practice: "learning", live: "not_yet", preference: "low", mastered: false, workOnNext: true };
   old.bjj.skills.push(skill);
   const state = T.validateState(old);
-  assert.equal(state.version, 25);
+  assert.equal(state.version, 26);
   assert.deepEqual(state.bjj.skills, [skill]);
   assert.deepEqual(state.bjj.trackedSkillIds, []);
   assert.deepEqual(state.bjj.classNotes, []);
@@ -509,7 +523,7 @@ test("version 11 BJJ progression migrates without guessing unset values", () => 
   old.bjj.skills = [skill, { ...skill, id: "two", practice: "no", live: "unset" }];
   old.current.shards.Void = { Legendary: 123 };
   const state = T.validateState(old);
-  assert.equal(state.version, 25);
+  assert.equal(state.version, 26);
   assert.deepEqual(state.bjj.skills.map(({ practice, live }) => [practice, live]), [["consistently", "sometimes"], ["not_yet", "unset"]]);
   assert.equal(state.bjj.skills[0].mastered, true);
   assert.equal(state.bjj.skills[0].preference, "unset");
@@ -573,7 +587,7 @@ test("version 12 skills migrate without positions and version 13 defaults work-o
   old.bjj.skills = [{ id: "1", name: "Armbar", type: "Submission", description: "", link: "", video: "unset", practice: "learning", live: "sometimes", preference: "low", mastered: false }];
   old.current.shards.Void = { Legendary: 123 };
   const migrated = T.validateState(old);
-  assert.equal(migrated.version, 25);
+  assert.equal(migrated.version, 26);
   assert.deepEqual(migrated.bjj.skills[0].positions, []);
   assert.equal(migrated.bjj.skills[0].workOnNext, false);
   assert.equal(migrated.current.shards.Void.Legendary, 123);

@@ -10,7 +10,7 @@ test('version 15 libraries migrate empty and book data round trips with validati
   old.version = 15;
   delete old.books;
   const migrated = tracker.validateState(old);
-  assert.equal(migrated.version, 24);
+  assert.equal(migrated.version, 26);
   assert.deepEqual(migrated.books, []);
   migrated.books = [book('1', { rating: 'Did Not Finish', read: false, series: 'Series #1' })];
   assert.deepEqual(tracker.validateState(JSON.parse(JSON.stringify(migrated))).books, migrated.books);
@@ -40,7 +40,7 @@ test('reading data migrates from version 20, round trips, and rejects invalid re
   reject({ ...state.reading, entries: [{ ...state.reading.entries[0], minutes: 0 }] });
   reject({ ...state.reading, entries: [{ ...state.reading.entries[0], bookId: 'missing' }] });
   reject({ ...state.reading, entries: [{ ...state.reading.entries[0], minutes: 1440 }, state.reading.entries[1]] });
-  assert.throws(() => tracker.validateState({ ...state, version: 25 }), /version/);
+  assert.throws(() => tracker.validateState({ ...state, version: 27 }), /version/);
 });
 
 test('ranking favors liked authors, genres and shared themes and penalizes dislikes', () => {

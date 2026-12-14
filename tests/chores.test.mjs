@@ -11,7 +11,7 @@ test('version 22 migrates without losing other data and chores round trip', () =
   delete old.chores;
   old.ideas = [{ id: 'idea', type: 'prompt', title: 'Keep', date: '2026-07-20', completed: false, notes: { type: 'doc', content: [{ type: 'paragraph' }] } }];
   const migrated = tracker.validateState(old);
-  assert.equal(migrated.version, 24);
+  assert.equal(migrated.version, 26);
   assert.deepEqual(migrated.chores, []);
   assert.deepEqual(migrated.ideas, old.ideas);
   migrated.chores = [chore, { ...chore, id: 'two', recurring: false, reminderDays: null, completions: [{ id: 'c', date: '2026-07-19' }] }];

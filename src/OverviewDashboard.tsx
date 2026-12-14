@@ -9,7 +9,7 @@ import { dateNumber, dateString, expectedWeight, trackStatus } from './tracker/w
 import { currentStoicStreak, stoicCompletion } from './tracker/stoic.js';
 import { choreDueStatus, sortedPrioritizedChores } from './tracker/chores.js';
 import { useToday } from './useToday';
-import { useBjjLocal } from './tracker/bjjLocal';
+import { initialBjjData } from './tracker/bjjLocal';
 import './overview.css';
 
 export type OverviewPage = 'transactions' | 'income-history' | TrackerPage;
@@ -25,11 +25,8 @@ function trackerSummary(data: Data, render: (state: Extract<TrackerSummary, { st
   return render(data.trackers.data);
 }
 
-function BjjSummary() {
-  const snapshot = useBjjLocal();
-  const date = useToday();
-  if (!snapshot.data) return <p className="overviewError">{snapshot.error}</p>;
-  const { belt, stripes, moves } = snapshot.data;
+function BjjSummary({ state, date }: { state: Extract<TrackerSummary, { status: 'ready' }>['data']; date: string }) {
+  const { belt, stripes, moves } = state.bjjLibrary || initialBjjData();
   const recentStart = dateString(dateNumber(date) - 6);
   const recent = moves.filter(move => move.lastReviewed >= recentStart && move.lastReviewed <= date).length;
   const never = moves.filter(move => !move.lastReviewed).length;
@@ -128,7 +125,7 @@ export const overviewCards: Card[] = [
   },
   {
     id: 'bjj-skills', title: 'BJJ Tracker', icon: <SkillsIcon />, accent: 'bjj',
-    summary: () => <BjjSummary />,
+    summary: data => trackerSummary(data, state => <BjjSummary state={state} date={data.today} />),
   },
   {
     id: 'book-tracker', title: 'Book Tracker', icon: <BookIcon />, accent: 'books',
@@ -193,7 +190,6 @@ export const overviewCards: Card[] = [
 
 export default function OverviewDashboard({ incomes, salary, budgetStatus, trackers, onNavigate, onAddWeighIn, canAddWeighIn, onAddBook, canAddBook }: Omit<Data, 'today'> & { onNavigate: (page: OverviewPage) => void; onAddWeighIn: () => void; canAddWeighIn: boolean; onAddBook: () => void; canAddBook: boolean }) {
   const today = useToday();
-  const bjj = useBjjLocal();
   const data = { incomes, salary, budgetStatus, trackers, today };
   return <section className="overviewDashboard" aria-label="Tracker overview">
     {overviewCards.map(card => card.id === 'weight-tracker' || card.id === 'book-tracker' ? <article key={card.id} className={`overviewCard card overview-${card.accent}`}>
@@ -202,7 +198,7 @@ export default function OverviewDashboard({ incomes, salary, budgetStatus, track
         <div className="overviewContent">{card.summary(data)}</div>
       </button>
       <button type="button" className="overviewQuickAction" disabled={trackers.status !== 'ready' || (card.id === 'weight-tracker' ? !canAddWeighIn : !canAddBook)} onClick={card.id === 'weight-tracker' ? onAddWeighIn : onAddBook}>{card.id === 'weight-tracker' ? '+ Add weigh-in' : '+ Add Book'}</button>
-    </article> : <button key={card.id} type="button" className={`overviewCard card overview-${card.accent}`} data-belt={card.id === 'bjj-skills' ? bjj.data?.belt : undefined} onClick={() => onNavigate(card.id)}>
+    </article> : <button key={card.id} type="button" className={`overviewCard card overview-${card.accent}`} data-belt={card.id === 'bjj-skills' && trackers.status === 'ready' ? (trackers.data.bjjLibrary || initialBjjData()).belt : undefined} onClick={() => onNavigate(card.id)}>
       <span className="overviewCardHead"><span className="overviewIcon">{card.icon}</span><span>{card.title}</span><span className="overviewArrow" aria-hidden="true">→</span></span>
       <div className="overviewContent">{card.summary(data)}</div>
     </button>)}

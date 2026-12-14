@@ -10,7 +10,7 @@ test('version 21 migrates without losing reading data and ideas round trip', () 
   delete old.ideas;
   old.reading = { dailyGoal: 30, entries: [{ id: 'r', date: '2026-07-20', minutes: 5, bookId: null }] };
   const state = tracker.validateState(old);
-  assert.equal(state.version, 24);
+  assert.equal(state.version, 26);
   assert.deepEqual(state.ideas, []);
   assert.deepEqual(state.reading, old.reading);
   state.ideas = [idea, { ...idea, id: 'two', type: 'tracker', completed: true }];

@@ -3,6 +3,7 @@ import type { Book, ReadingData } from './books.js';
 import type { StoicData } from './stoic.js';
 import type { Idea } from './ideas.js';
 import type { Chore } from './chores.js';
+import type { BjjData } from './bjjLocal';
 
 export type MercyHistoryEntry = {
   id: string;
@@ -69,6 +70,7 @@ export type TrackerState = {
   clanBoss: DemonLordRecord[];
   champions: ChampionBuild[];
   bjj: { belt: string; stripes: number; skills: BjjSkill[]; trackedSkillIds: string[]; blackLotusSkillIds: string[]; classNotes: BjjClassNote[]; rollNotes: BjjRollNote[]; dailySkillReview: BjjDailyReview };
+  bjjLibrary: BjjData | null;
   weight: WeightData;
   books: Book[];
   reading: ReadingData;

@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import tracker from '../src/tracker/tracker.js';
 import { addMonths, makePlan } from '../src/tracker/weight.js';
+import { BJJ_LOCAL_KEY, initialBjjData } from '../src/tracker/bjjLocal';
 const localUrl = 'http://127.0.0.1:5188';
 const cloudUrl = 'http://127.0.0.1:5189';
 const userId = '00000000-0000-4000-8000-000000000001';
@@ -239,7 +240,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     await expect(editor).toBeHidden();
     await expect(list.getByLabel('Edit starting positions for Legacy skill')).toContainText('Custom <guard>');
     let saved = await page.evaluate(() => JSON.parse(localStorage.getItem('mercy-ledger-v1')!));
-    expect(saved.version).toBe(24);
+    expect(saved.version).toBe(26);
     expect(saved.current.shards.Void.Legendary).toBe(21);
     expect(saved.bjj.skills[0].positions).toEqual(['Closed guard', 'Mount', 'Custom <guard>', 'Butterfly guard']);
     await bjj.locator('.bjj-filter-details summary').click();
@@ -1065,7 +1066,7 @@ test('backup migration, invalid and cancelled imports preserve both datasets', a
   const reloadedMercy = await openTracker(page, 'Mercy Tracker');
   await expect(reloadedMercy.locator('#count-Ancient-Legendary')).toHaveValue('99');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('mercy-ledger-v1')!));
-  expect(saved.version).toBe(24);
+  expect(saved.version).toBe(26);
   expect(saved.starting.Ancient.Legendary).toBe(99);
   expect(saved.bjj.skills).toEqual([]);
 });
@@ -1245,6 +1246,121 @@ async function mockCloud(page: Page, cloud: MockCloud) {
   });
 }
 
+test('BJJ preview migrates once, syncs across browsers, and survives full backup restore', async ({ page, browser }) => {
+  test.setTimeout(60000);
+  const state = tracker.emptyState();
+  state.version = 25;
+  state.bjj.belt = 'Purple';
+  const preview = initialBjjData();
+  preview.belt = 'blue';
+  preview.stripes = 2;
+  preview.moves[0].notes = 'Saved preview notes';
+  const cloud: MockCloud = { row: { revision: 'original', data: state }, budgetWrites: [] };
+  await mockCloud(page, cloud);
+  await page.addInitScript(({ key, value }) => {
+    if (!sessionStorage.getItem('preview-seeded')) {
+      localStorage.setItem(key, JSON.stringify(value));
+      sessionStorage.setItem('preview-seeded', '1');
+    }
+  }, { key: BJJ_LOCAL_KEY, value: preview });
+  await page.goto(cloudUrl);
+  await expect.poll(() => cloud.row?.data.bjjLibrary?.belt).toBe('blue');
+  await expect(page.locator('.overview-bjj')).toContainText('Blue belt');
+  expect(cloud.row?.data.bjj.belt).toBe('Purple');
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), BJJ_LOCAL_KEY)).toEqual(preview);
+
+  const secondContext = await browser.newContext();
+  try {
+    const second = await secondContext.newPage();
+    await mockCloud(second, cloud);
+    const otherPreview = { ...preview, belt: 'black' };
+    await second.addInitScript(({ key, value }) => localStorage.setItem(key, JSON.stringify(value)), { key: BJJ_LOCAL_KEY, value: otherPreview });
+    await second.goto(cloudUrl);
+    await expect(second.locator('.overview-bjj')).toContainText('Blue belt');
+    expect(cloud.row?.data.bjjLibrary?.belt).toBe('blue');
+    await second.locator('.overview-bjj').click();
+    await expect(second.getByText('Tracker: account sync ready')).toBeVisible();
+    await second.getByRole('button', { name: 'Edit rank' }).click();
+    const rank = second.getByRole('dialog', { name: 'Edit rank' });
+    await rank.getByLabel('Belt').selectOption('purple');
+    await rank.getByRole('button', { name: 'Save rank' }).click();
+    await expect.poll(() => cloud.row?.data.bjjLibrary?.belt).toBe('purple');
+    await expect(second.getByText('Tracker: account sync ready')).toBeVisible();
+    await page.reload();
+    await expect(page.locator('.overview-bjj')).toContainText('Purple belt');
+    await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Admin' }).click();
+    await expect(page.locator('.syncBadge')).toHaveText('Synced');
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export Everything' }).click();
+    const backup = JSON.parse(await readFile(await (await download).path(), 'utf8'));
+    expect(backup.tracker.bjjLibrary).toMatchObject({ belt: 'purple', stripes: 2 });
+    expect(backup.tracker.bjjLibrary.moves[0].notes).toBe('Saved preview notes');
+
+    await second.getByRole('button', { name: 'Edit rank' }).click();
+    await rank.getByLabel('Belt').selectOption('brown');
+    await rank.getByRole('button', { name: 'Save rank' }).click();
+    await expect.poll(() => cloud.row?.data.bjjLibrary?.belt).toBe('brown');
+    await page.reload();
+    await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Admin' }).click();
+    await expect(page.locator('.syncBadge')).toHaveText('Synced');
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByLabel('Backup file').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
+    await expect.poll(() => cloud.row?.data.bjjLibrary?.belt).toBe('purple');
+    await page.reload();
+    await expect(page.locator('.overview-bjj')).toContainText('Purple belt');
+    await second.reload();
+    await second.locator('.overview-bjj').click();
+    second.once('dialog', dialog => dialog.accept());
+    await second.getByRole('button', { name: 'Import browser preview' }).click();
+    await expect.poll(() => cloud.row?.data.bjjLibrary?.belt).toBe('black');
+  } finally {
+    await secondContext.close();
+  }
+});
+
+test('invalid BJJ preview is not uploaded or replaced', async ({ page }) => {
+  const state = tracker.emptyState();
+  const cloud: MockCloud = { row: { revision: 'original', data: state }, budgetWrites: [] };
+  await mockCloud(page, cloud);
+  await page.addInitScript(key => localStorage.setItem(key, '{"version":1}'), BJJ_LOCAL_KEY);
+  await page.goto(cloudUrl);
+  await expect(page.locator('.overview-bjj')).toContainText('BJJ data is invalid');
+  expect(cloud.row?.revision).toBe('original');
+  expect(await page.evaluate(key => localStorage.getItem(key), BJJ_LOCAL_KEY)).toBe('{"version":1}');
+});
+
+test('failed BJJ preview sync preserves the preview and offers recovery', async ({ page }) => {
+  const preview = initialBjjData();
+  preview.belt = 'blue';
+  const cloud: MockCloud = { row: { revision: 'original', data: tracker.emptyState() }, budgetWrites: [] };
+  await mockCloud(page, cloud);
+  await page.addInitScript(({ key, value }) => localStorage.setItem(key, JSON.stringify(value)), { key: BJJ_LOCAL_KEY, value: preview });
+  await page.route('**/tracker_data*', route => route.request().method() === 'GET'
+    ? route.fallback()
+    : route.fulfill({ status: 503, json: { message: 'Unavailable' }, headers: { 'access-control-allow-origin': '*' } }));
+  await page.goto(cloudUrl);
+  await expect(page.locator('.overview-bjj')).toContainText('Tracker cloud save failed');
+  await page.locator('.overview-bjj').click();
+  await expect(page.getByRole('button', { name: 'Export recovery backup' })).toBeVisible();
+  expect(cloud.row?.revision).toBe('original');
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), BJJ_LOCAL_KEY)).toEqual(preview);
+});
+
+test('new BJJ library edits sync without a browser preview', async ({ page }) => {
+  const cloud: MockCloud = { row: { revision: 'original', data: tracker.emptyState() }, budgetWrites: [] };
+  await mockCloud(page, cloud);
+  await page.goto(cloudUrl);
+  await page.locator('.overview-bjj').click();
+  await page.getByRole('button', { name: 'Edit rank' }).click();
+  const rank = page.getByRole('dialog', { name: 'Edit rank' });
+  await rank.getByLabel('Belt').selectOption('brown');
+  await rank.getByRole('button', { name: 'Save rank' }).click();
+  await expect.poll(() => cloud.row?.data.bjjLibrary?.belt).toBe('brown');
+  await expect(page.getByText('Tracker: account sync ready')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.overview-bjj')).toContainText('Brown belt');
+});
+
 test('BJJ journal notes sync and survive full backup export', async ({ page }) => {
   const state = tracker.emptyState();
   state.bjj.skills = [{ id: 'armbar', name: 'Armbar', type: 'Submission', positions: ['Closed guard'], description: '', link: '', practice: 'learning', live: 'not_yet', preference: 'low', mastered: false, workOnNext: false }];
@@ -1413,7 +1529,7 @@ test('chores migrate and save through mocked account sync without changing other
   await form.getByRole('button', { name: 'Save chore' }).click();
   await expect.poll(() => cloud.row?.data.chores?.length).toBe(1);
   await expect(page.locator('.trackerSync')).toHaveText('Tracker: account sync ready');
-  expect(cloud.row!.data.version).toBe(24);
+  expect(cloud.row!.data.version).toBe(26);
   expect(cloud.row!.data.chores[0].reminderDays).toBe(7);
   expect(cloud.row!.data.chores[0].completions[0].date).toBe('2026-01-02');
   expect(cloud.row!.data.current.shards.Ancient.Legendary).toBe(42);
@@ -1544,7 +1660,7 @@ test('account sync migrates old BJJ skills and persists positions without changi
   const dialog = bjj.locator('#bjj-positions-dialog');
   await dialog.getByLabel('Mount', { exact: true }).check();
   await dialog.getByRole('button', { name: 'Save positions' }).click();
-  await expect.poll(() => cloud.row?.data.version).toBe(24);
+  await expect.poll(() => cloud.row?.data.version).toBe(26);
   expect(cloud.row!.data.bjj.skills[0].positions).toEqual(['Mount']);
   expect(cloud.budgetWrites.every(write => !!write && typeof write === 'object' && 'data' in write && !!write.data && typeof write.data === 'object' && !('tracker' in write.data))).toBe(true);
 });
@@ -1730,7 +1846,7 @@ test('cloud backup import validates and confirms before replacing tracker data',
   await (await importDialog).accept();
   await expect.poll(() => cloud.row!.data.starting.Void.Legendary).toBe(77);
   await expect(page.getByText('Tracker backup imported.')).toBeVisible();
-  expect(cloud.row!.data.version).toBe(24);
+  expect(cloud.row!.data.version).toBe(26);
 });
 
 test('full restore keeps budget unchanged if tracker cloud write conflicts', async ({ page }) => {

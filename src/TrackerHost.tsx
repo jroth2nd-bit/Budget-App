@@ -13,6 +13,7 @@ import BjjTracker, { type BjjTrackerHandle } from './tracker/BjjTracker';
 import type { BookTrackerHandle } from './tracker/BookTracker';
 import type { WeightActionState, WeightTrackerHandle } from './tracker/WeightTracker';
 import type { TrackerState } from './tracker/tracker.js';
+import { BJJ_LOCAL_KEY, parseBjjBackup } from './tracker/bjjLocal';
 
 type Cache = { revision: string | null; data: string | null; dirty: boolean };
 export type TrackerStorage = { getItem(key: string): string | null; setItem(key: string, value: string): void };
@@ -57,12 +58,14 @@ const TrackerHost = forwardRef<TrackerBackupHandle, { page: TrackerPage | null; 
   const [bookVersion, setBookVersion] = useState(0);
   const [weightVersion, setWeightVersion] = useState(0);
   const cacheKey = userId ? `budget-app-tracker-cache:${userId}` : '';
+  const bjjMigrationKey = userId ? `milestone-bjj-migrated:${userId}` : 'milestone-bjj-migrated:local';
 
   useEffect(() => {
     let disposed = false;
     let cacheSnapshot: string | null = null;
     let blocked = false;
     let saving = false;
+    let loading = true;
     let savePromise: Promise<void> | null = null;
     let record: Cache = { revision: null, data: null, dirty: false };
 
@@ -89,7 +92,7 @@ const TrackerHost = forwardRef<TrackerBackupHandle, { page: TrackerPage | null; 
     const persist = async () => {
       if (saving || blocked || !record.dirty || !userId || !supabase) return;
       saving = true;
-      if (!disposed) setPhase('saving');
+      if (!disposed && !loading) setPhase('saving');
       const data = record.data;
       const revision = record.revision;
       const nextRevision = crypto.randomUUID();
@@ -107,7 +110,7 @@ const TrackerHost = forwardRef<TrackerBackupHandle, { page: TrackerPage | null; 
         cacheSnapshot = JSON.stringify(record);
         localStorage.setItem(cacheKey, cacheSnapshot);
         saving = false;
-        if (!disposed) setPhase(record.dirty ? 'saving' : 'ready');
+        if (!disposed && !loading) setPhase(record.dirty ? 'saving' : 'ready');
         if (record.dirty) await persist();
       } catch (error) {
         saving = false;
@@ -157,46 +160,62 @@ const TrackerHost = forwardRef<TrackerBackupHandle, { page: TrackerPage | null; 
           };
           if (disposed) return;
           bridge.current = localBridge;
-          setPhase('ready');
-          return;
+        } else {
+          cacheSnapshot = localStorage.getItem(cacheKey);
+          const cached = cacheSnapshot !== null ? readCache(cacheSnapshot) : null;
+          // Always clear dirty flag - don't block on unsynced changes
+          if (cached?.dirty && cached.data) {
+            setRecovery(cached.data);
+          }
+          // Continue loading regardless of dirty state
+          const { data: remote, error } = await supabase.from('tracker_data').select('revision,data').eq('user_id', userId).maybeSingle();
+          if (error) throw new Error(`Could not load tracker data: ${error.message}`);
+          if (disposed) return;
+          if (localStorage.getItem(cacheKey) !== cacheSnapshot) throw new Error('Tracker data changed in another tab while loading. Reload before editing.');
+          if (!remote && cached?.revision && cached.data) {
+            setRecovery(cached.data);
+            throw new Error('The account tracker is missing, but this browser has a saved copy. Export the recovery backup before proceeding.');
+          }
+          record = { revision: remote?.revision ?? null, data: remote ? JSON.stringify(remote.data) : null, dirty: false };
+          cacheSnapshot = JSON.stringify(record);
+          localStorage.setItem(cacheKey, cacheSnapshot);
+          const cloudBridge: TrackerStorage = {
+            getItem: key => {
+              if (key !== LEGACY_KEY) throw new Error('Unexpected tracker storage key.');
+              const raw = localStorage.getItem(cacheKey);
+              if (raw === null) throw new Error('Tracker cache is missing. Reload before editing.');
+              return readCache(raw).data;
+            },
+            setItem: (key, value) => {
+              if (key !== LEGACY_KEY) throw new Error('Unexpected tracker storage key.');
+              if (blocked) throw new Error('Tracker sync failed. Export the recovery backup and reload.');
+              if (localStorage.getItem(cacheKey) !== cacheSnapshot) throw new Error('Tracker data changed in another tab. Reload before saving.');
+              record = { ...record, data: value, dirty: true };
+              const next = JSON.stringify(record);
+              localStorage.setItem(cacheKey, next);
+              cacheSnapshot = next;
+              if (!saving) savePromise = persist();
+            },
+          };
+          bridge.current = cloudBridge;
         }
-        cacheSnapshot = localStorage.getItem(cacheKey);
-        const cached = cacheSnapshot !== null ? readCache(cacheSnapshot) : null;
-        // Always clear dirty flag - don't block on unsynced changes
-        if (cached?.dirty && cached.data) {
-          setRecovery(cached.data);
+        const preview = localStorage.getItem(BJJ_LOCAL_KEY);
+        if (preview !== null && localStorage.getItem(bjjMigrationKey) !== '1') {
+          const raw = bridge.current.getItem(LEGACY_KEY);
+          const state = raw === null ? tracker.emptyState() : tracker.validateState(JSON.parse(raw));
+          if (state.bjjLibrary === null) {
+            const library = parseBjjBackup(preview);
+            if (bridge.current.getItem(LEGACY_KEY) !== raw || localStorage.getItem(BJJ_LOCAL_KEY) !== preview) {
+              throw new Error('BJJ data changed while importing the browser preview. Reload to try again.');
+            }
+            bridge.current.setItem(LEGACY_KEY, JSON.stringify(tracker.validateState({ ...state, bjjLibrary: library })));
+            if (savePromise) await savePromise;
+            if (blocked || disposed) return;
+          }
+          localStorage.setItem(bjjMigrationKey, '1');
         }
-        // Continue loading regardless of dirty state
-        const { data: remote, error } = await supabase.from('tracker_data').select('revision,data').eq('user_id', userId).maybeSingle();
-        if (error) throw new Error(`Could not load tracker data: ${error.message}`);
         if (disposed) return;
-        if (localStorage.getItem(cacheKey) !== cacheSnapshot) throw new Error('Tracker data changed in another tab while loading. Reload before editing.');
-        if (!remote && cached?.revision && cached.data) {
-          setRecovery(cached.data);
-          throw new Error('The account tracker is missing, but this browser has a saved copy. Export the recovery backup before proceeding.');
-        }
-        record = { revision: remote?.revision ?? null, data: remote ? JSON.stringify(remote.data) : null, dirty: false };
-        cacheSnapshot = JSON.stringify(record);
-        localStorage.setItem(cacheKey, cacheSnapshot);
-        const cloudBridge: TrackerStorage = {
-          getItem: key => {
-            if (key !== LEGACY_KEY) throw new Error('Unexpected tracker storage key.');
-            const raw = localStorage.getItem(cacheKey);
-            if (raw === null) throw new Error('Tracker cache is missing. Reload before editing.');
-            return readCache(raw).data;
-          },
-          setItem: (key, value) => {
-            if (key !== LEGACY_KEY) throw new Error('Unexpected tracker storage key.');
-            if (blocked) throw new Error('Tracker sync failed. Export the recovery backup and reload.');
-            if (localStorage.getItem(cacheKey) !== cacheSnapshot) throw new Error('Tracker data changed in another tab. Reload before saving.');
-            record = { ...record, data: value, dirty: true };
-            const next = JSON.stringify(record);
-            localStorage.setItem(cacheKey, next);
-            cacheSnapshot = next;
-            if (!saving) savePromise = persist();
-          },
-        };
-        bridge.current = cloudBridge;
+        loading = false;
         setPhase('ready');
       } catch (error) {
         showError(error);
@@ -214,7 +233,7 @@ const TrackerHost = forwardRef<TrackerBackupHandle, { page: TrackerPage | null; 
       bridge.current = undefined;
       backupActions.current = undefined;
     };
-  }, [userId, cacheKey, attempt]);
+  }, [userId, cacheKey, bjjMigrationKey, attempt]);
 
   useEffect(() => {
     if (!showSummary) return;
@@ -292,19 +311,17 @@ const TrackerHost = forwardRef<TrackerBackupHandle, { page: TrackerPage | null; 
 
   return (
     <section hidden={!page && !showRecovery && !showSummary} className="trackerHost" aria-label="Tracker">
-      {phase === 'loading' && ((page && page !== 'bjj-skills') || showRecovery) && <p role="status">Loading tracker…</p>}
-      {phase === 'error' && (page !== 'bjj-skills' || showRecovery) && <div role="alert" className="trackerError">
+      {phase === 'loading' && (page || showRecovery) && <p role="status">Loading tracker…</p>}
+      {phase === 'error' && <div role="alert" className="trackerError">
         <p>{message}</p>
         {recovery && <button type="button" onClick={exportRecovery}>Export recovery backup</button>}
         {userId && <button type="button" onClick={reloadAccountCopy}>Reload account copy</button>}
       </div>}
-      {page === 'bjj-skills' && <>
-        <p className="trackerSync" role="status">BJJ: local only</p>
-        <BjjTracker ref={bjjRef} onBeltChange={onBeltChange} onActionReady={onActionReady} />
-      </>}
-      {(phase === 'ready' || phase === 'saving') && page && page !== 'bjj-skills' && <>
+      {(phase === 'ready' || phase === 'saving') && page && <>
         <p className="trackerSync" role="status">{userId ? (phase === 'saving' ? 'Tracker: saving to account…' : 'Tracker: account sync ready') : 'Tracker: local only'}</p>
-        {bridge.current && (page === 'weight-tracker'
+        {bridge.current && (page === 'bjj-skills'
+          ? <BjjTracker ref={bjjRef} storage={bridge.current} onBeltChange={onBeltChange} onActionReady={onActionReady} />
+          : page === 'weight-tracker'
           ? <WeightTracker ref={weightRef} storage={bridge.current} onActionState={onWeightActionState} />
           : page === 'daily-stoic'
             ? <StoicTracker storage={bridge.current} />

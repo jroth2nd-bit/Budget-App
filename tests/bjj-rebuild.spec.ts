@@ -5,7 +5,7 @@ import { BJJ_LOCAL_KEY, initialBjjData } from '../src/tracker/bjjLocal';
 
 const address = 'http://127.0.0.1:5188';
 
-test('curriculum is local, searchable, and retains notes and multiple links', async ({ page }) => {
+test('curriculum is searchable and retains notes and multiple links', async ({ page }) => {
   const legacy = tracker.emptyState();
   legacy.bjj.skills = [{
     id: 'legacy', name: 'Old move', type: 'Other', positions: [], description: 'Preserve me', link: '',
@@ -16,7 +16,7 @@ test('curriculum is local, searchable, and retains notes and multiple links', as
   await page.goto(address);
   await expect(page.locator('.overview-bjj')).toContainText('never reviewed');
   await page.locator('.overview-bjj').click();
-  await expect(page.getByText('Local preview only:')).toBeVisible();
+  await expect(page.getByText('Tracker: local only')).toBeVisible();
   await page.getByLabel('Search library').fill('Scissor Sweep');
   await page.getByRole('button', { name: /Scissor Sweep/ }).click();
   const editor = page.getByRole('dialog', { name: 'Edit move' });
@@ -34,7 +34,7 @@ test('curriculum is local, searchable, and retains notes and multiple links', as
   expect(await page.evaluate(() => localStorage.getItem('mercy-ledger-v1'))).toBe(raw);
 });
 
-test('edits, filters, review sessions, deletion and reload remain isolated', async ({ page }) => {
+test('preview migrates and edits, filters, review sessions and deletion persist', async ({ page }) => {
   const initial = initialBjjData();
   initial.moves = [
     { id: 'old', name: 'Older escape', position: 'Side control — bottom', type: 'Escape', notes: '', links: [], blackLotus: true, lastReviewed: '2021-01-01', source: '' },
@@ -86,9 +86,10 @@ test('edits, filters, review sessions, deletion and reload remain isolated', asy
   page.once('dialog', dialog => dialog.accept());
   await editor.getByRole('button', { name: 'Delete move' }).click();
   await expect(page.getByRole('button', { name: /Never escape/ })).toHaveCount(0);
-  const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), BJJ_LOCAL_KEY);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('mercy-ledger-v1')!).bjjLibrary);
   expect(saved.moves.find((move: { id: string }) => move.id === 'new')).toBeUndefined();
   expect(saved.moves.find((move: { id: string }) => move.id === 'old').lastReviewed).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), BJJ_LOCAL_KEY)).toEqual(initial);
   await page.reload();
   await page.locator('.overview-bjj').click();
   await expect(page.getByRole('img', { name: 'Blue belt with 2 stripes' })).toBeVisible();
@@ -106,10 +107,10 @@ test('manual moves default to unflagged and invalid backup cannot replace saved 
   await editor.getByLabel('Starting position').selectOption('Standing');
   await editor.getByLabel('Technique type').selectOption('Takedown');
   await editor.getByRole('button', { name: 'Save move' }).click();
-  const before = await page.evaluate(key => localStorage.getItem(key), BJJ_LOCAL_KEY);
+  const before = await page.evaluate(() => localStorage.getItem('mercy-ledger-v1'));
   await page.locator('input[type=file]').setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"version":1}') });
   await expect(page.getByRole('alert')).toContainText('Could not import BJJ backup');
-  expect(await page.evaluate(key => localStorage.getItem(key), BJJ_LOCAL_KEY)).toBe(before);
+  expect(await page.evaluate(() => localStorage.getItem('mercy-ledger-v1'))).toBe(before);
 });
 
 test('local BJJ backups restore and reject stale edits across tabs', async ({ context, page }) => {

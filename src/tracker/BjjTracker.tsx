@@ -1,10 +1,14 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import FormDialog from '../FormDialog';
+import type { TrackerStorage } from '../TrackerHost';
+import tracker from './tracker.js';
+import type { TrackerState } from './tracker.js';
 import type { BeltTheme } from './bjjTypes';
-import { parseBjjBackup, positions, reviewQueue, saveBjjData, techniqueTypes, today, useBjjLocal, validVideoUrl, type BjjData, type BjjMove } from './bjjLocal';
+import { BJJ_LOCAL_KEY, initialBjjData, parseBjjBackup, positions, reviewQueue, techniqueTypes, today, validVideoUrl, type BjjData, type BjjMove } from './bjjLocal';
 import './bjjLocal.css';
 
 export type BjjTrackerHandle = { openAdd(): void };
+const KEY = 'mercy-ledger-v1';
 const titleCase = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 const emptyMove = (): BjjMove => ({
   id: crypto.randomUUID(), name: '', position: '', type: 'Movement / Drill', notes: '', links: [],
@@ -12,10 +16,18 @@ const emptyMove = (): BjjMove => ({
 });
 const duplicateKey = (name: string) => name.toLocaleLowerCase().replace(/\s*\([^)]*\)/g, '').trim().replace(/\s+/g, ' ');
 
-const BjjTracker = forwardRef<BjjTrackerHandle, { onBeltChange: (belt: BeltTheme) => void; onActionReady: (ready: boolean) => void }>(
-  function BjjTracker({ onBeltChange, onActionReady }, ref) {
-    const snapshot = useBjjLocal();
-    const data = snapshot.data;
+const BjjTracker = forwardRef<BjjTrackerHandle, { storage: TrackerStorage; onBeltChange: (belt: BeltTheme) => void; onActionReady: (ready: boolean) => void }>(
+  function BjjTracker({ storage, onBeltChange, onActionReady }, ref) {
+    const readSnapshot = (): { raw: string | null; state: TrackerState | null; error: string } => {
+      try {
+        const raw = storage.getItem(KEY);
+        return { raw, state: raw === null ? tracker.emptyState() : tracker.validateState(JSON.parse(raw)), error: '' };
+      } catch (failure) {
+        return { raw: null, state: null, error: `Could not load BJJ data: ${failure instanceof Error ? failure.message : String(failure)}` };
+      }
+    };
+    const [snapshot, setSnapshot] = useState(readSnapshot);
+    const data = snapshot.state ? snapshot.state.bjjLibrary || initialBjjData() : null;
     const [error, setError] = useState('');
     const [editing, setEditing] = useState<BjjMove | null>(null);
     const [isNew, setIsNew] = useState(false);
@@ -30,13 +42,23 @@ const BjjTracker = forwardRef<BjjTrackerHandle, { onBeltChange: (belt: BeltTheme
     const importRef = useRef<HTMLInputElement>(null);
     const formSnapshot = useRef<string | null>(null);
 
+    useEffect(() => {
+      const refresh = () => setSnapshot(readSnapshot());
+      window.addEventListener('storage', refresh);
+      return () => window.removeEventListener('storage', refresh);
+    }, [storage]);
     useEffect(() => { if (data) onBeltChange(data.belt); }, [data?.belt, onBeltChange]);
     useEffect(() => { onActionReady(!!data); return () => onActionReady(false); }, [!!data, onActionReady]);
     useImperativeHandle(ref, () => ({ openAdd() { formSnapshot.current = snapshot.raw; setError(''); setIsNew(true); setEditing(emptyMove()); } }), [snapshot.raw]);
 
     const save = (next: BjjData, expected = snapshot.raw) => {
       try {
-        saveBjjData(expected, next);
+        if (!snapshot.state) throw new Error('Tracker data is unavailable.');
+        if (storage.getItem(KEY) !== expected) throw new Error('Tracker data changed in another tab. Reload before saving.');
+        const state = tracker.validateState({ ...snapshot.state, bjjLibrary: next });
+        const raw = JSON.stringify(state);
+        storage.setItem(KEY, raw);
+        setSnapshot({ raw, state, error: '' });
         setError('');
         return true;
       } catch (failure) {
@@ -67,7 +89,7 @@ const BjjTracker = forwardRef<BjjTrackerHandle, { onBeltChange: (belt: BeltTheme
       if (!data) return;
       const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
       const link = document.createElement('a');
-      link.href = url; link.download = 'bjj-local-backup.json'; link.click(); URL.revokeObjectURL(url);
+      link.href = url; link.download = 'bjj-backup.json'; link.click(); URL.revokeObjectURL(url);
     };
     const importData = async (event: ChangeEvent<HTMLInputElement>) => {
       const file = event.target.files?.[0];
@@ -75,17 +97,24 @@ const BjjTracker = forwardRef<BjjTrackerHandle, { onBeltChange: (belt: BeltTheme
       if (!file) return;
       try {
         const restored = parseBjjBackup(await file.text());
-        if (!window.confirm('Replace this browser’s current BJJ library and rank with this backup? Export your current data first if needed.')) return;
+        if (!window.confirm('Replace the current BJJ library and rank with this backup? Export your current data first if needed.')) return;
         if (save(restored)) setQueue(null);
       } catch (failure) {
         setError(`Could not import BJJ backup: ${failure instanceof Error ? failure.message : String(failure)}. Current data was not replaced.`);
       }
     };
-    if (!data) return <div className="bjjLocal"><p role="alert">{snapshot.error}</p>
-      {error && <p role="alert">{error}</p>}
-      <button type="button" onClick={() => importRef.current?.click()}>Restore BJJ backup</button>
-      <input ref={importRef} hidden type="file" accept=".json,application/json" onChange={event => void importData(event)} />
-    </div>;
+    const importPreview = () => {
+      try {
+        const preview = localStorage.getItem(BJJ_LOCAL_KEY);
+        if (preview === null) throw new Error('No browser preview was found.');
+        const restored = parseBjjBackup(preview);
+        if (!window.confirm('Replace the current BJJ library and rank with this browser’s saved preview? Export your current data first if needed.')) return;
+        if (save(restored)) setQueue(null);
+      } catch (failure) {
+        setError(`Could not import the browser preview: ${failure instanceof Error ? failure.message : String(failure)}`);
+      }
+    };
+    if (!data) return <div className="bjjLocal"><p role="alert">{snapshot.error}</p></div>;
 
     const matches = data.moves.filter(move =>
       (position === 'all' || (position === 'unassigned' ? !move.position : move.position === position)) &&
@@ -108,7 +137,6 @@ const BjjTracker = forwardRef<BjjTrackerHandle, { onBeltChange: (belt: BeltTheme
 
     return <div className="bjjLocal">
       {error && !editing && !editingRank && <p className="bjjError" role="alert">{error}</p>}
-      <p className="bjjLocalNotice">Local preview only: BJJ changes stay in this browser and are not included in the app’s account sync or standard backup.</p>
       <section className="card bjjRank" aria-labelledby="bjj-rank-heading">
         <div><p className="bjjEyebrow">YOUR RANK</p><h2 id="bjj-rank-heading">{titleCase(data.belt)} belt · {data.stripes} {data.stripes === 1 ? 'stripe' : 'stripes'}</h2>
           <p>Promotion date: {data.promotionDate || 'Not set'}</p></div>
@@ -139,7 +167,7 @@ const BjjTracker = forwardRef<BjjTrackerHandle, { onBeltChange: (belt: BeltTheme
 
       <section className="card bjjLibrary" aria-labelledby="bjj-library-heading">
         <div className="bjjSectionHead"><div><p className="bjjEyebrow">YOUR TRAINING</p><h2 id="bjj-library-heading">Move library</h2></div>
-          <div className="bjjActions"><button type="button" onClick={exportData}>Export BJJ backup</button><button type="button" onClick={() => importRef.current?.click()}>Import BJJ backup</button><input ref={importRef} hidden type="file" accept=".json,application/json" onChange={event => void importData(event)} /><button type="button" onClick={() => { formSnapshot.current = snapshot.raw; setIsNew(true); setEditing(emptyMove()); setError(''); }}>Add move</button></div>
+          <div className="bjjActions"><button type="button" onClick={exportData}>Export BJJ backup</button><button type="button" onClick={() => importRef.current?.click()}>Import BJJ backup</button><button type="button" onClick={importPreview}>Import browser preview</button><input ref={importRef} hidden type="file" accept=".json,application/json" onChange={event => void importData(event)} /><button type="button" onClick={() => { formSnapshot.current = snapshot.raw; setIsNew(true); setEditing(emptyMove()); setError(''); }}>Add move</button></div>
         </div>
         <fieldset className="bjjFilters" disabled={queue !== null}>
           <legend>Library and review filters</legend>

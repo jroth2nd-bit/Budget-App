@@ -4,6 +4,7 @@ import { validateStoicData } from "./stoic.js";
 import { validateBjjJournal } from "./bjjJournalData.js";
 import { validateIdeas } from "./ideas.js";
 import { validateChores } from "./chores.js";
+import { validateBjjData } from "./bjjData.js";
 
 const MercyTracker = (function () {
   "use strict";
@@ -47,11 +48,11 @@ const MercyTracker = (function () {
     }
     const emptyBattle = () => ({ points: 0, battles: 0, energy: 0, minutes: 0, seconds: 0 });
     const summonPlans = Object.fromEntries(Object.entries(summonTypes).map(([kind, types]) => [kind, Object.fromEntries(types.map(type => [type, { pulls: 0, points: 0 }]))]));
-    return { version: 25, starting, entries: [], current: { shards: {}, souls: {} }, soulInventory: { mortalStones: 0, mortalCoins: 0, immortalStones: 0, immortalCoins: 0, eternalStones: 0, eternalCoins: 0 }, battlePlans: { event: emptyBattle(), tournament: emptyBattle() }, summonPlans, clanBoss: [], champions: [], bjj: { belt: "Blue", stripes: 1, skills: [], trackedSkillIds: [], blackLotusSkillIds: [], classNotes: [], rollNotes: [], dailySkillReview: { lastResetDate: null, reviewedSkillIds: [] } }, weight: { plans: [], weighIns: [] }, books: [], reading: { dailyGoal: null, entries: [] }, ideas: [], chores: [], stoic: { entries: [], activeModuleId: "temperance", generated: [] } };
+    return { version: 26, starting, entries: [], current: { shards: {}, souls: {} }, soulInventory: { mortalStones: 0, mortalCoins: 0, immortalStones: 0, immortalCoins: 0, eternalStones: 0, eternalCoins: 0 }, battlePlans: { event: emptyBattle(), tournament: emptyBattle() }, summonPlans, clanBoss: [], champions: [], bjj: { belt: "Blue", stripes: 1, skills: [], trackedSkillIds: [], blackLotusSkillIds: [], classNotes: [], rollNotes: [], dailySkillReview: { lastResetDate: null, reviewedSkillIds: [] } }, bjjLibrary: null, weight: { plans: [], weighIns: [] }, books: [], reading: { dailyGoal: null, entries: [] }, ideas: [], chores: [], stoic: { entries: [], activeModuleId: "temperance", generated: [] } };
   }
 
   function validateState(data) {
-    if (!data || typeof data !== "object" || !Number.isInteger(data.version) || data.version < 1 || data.version > 25 || !data.starting || !Array.isArray(data.entries)) throw new Error("Not a valid tracker backup (version 1 through 25 required).");
+    if (!data || typeof data !== "object" || !Number.isInteger(data.version) || data.version < 1 || data.version > 26 || !data.starting || !Array.isArray(data.entries)) throw new Error("Not a valid tracker backup (version 1 through 26 required).");
     const clean = emptyState();
     for (const [source, rarities] of Object.entries(rules)) {
       if (source === "Remnant" && data.version < 4) continue;
@@ -159,6 +160,7 @@ const MercyTracker = (function () {
         }
       }
     }
+    if (data.version >= 26) clean.bjjLibrary = data.bjjLibrary === null ? null : validateBjjData(data.bjjLibrary);
     if (data.version >= 15) clean.weight = validateWeightData(data.weight);
     if (data.version >= 16) clean.books = validateBooks(data.books);
     if (data.version >= 21) clean.reading = validateReadingData(data.reading, clean.books);
