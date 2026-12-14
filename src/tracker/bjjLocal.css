@@ -33,7 +33,11 @@
 .bjjMoveButton > span { min-width: 0; overflow-wrap: anywhere; }
 .bjjMoveButton small { display: block; margin-top: 3px; color: var(--muted); }
 .bjjMoveButton small.bjjBadge { display: inline-block; margin: 2px 4px; padding: 2px 6px; border: 1px solid var(--border-strong); border-radius: 4px; color: var(--text); }
-.bjjLinks a { overflow-wrap: anywhere; color: var(--accent); }
+.bjjLinks { display: flex; flex-wrap: wrap; gap: 8px; }
+.bjjLinks li { min-width: 0; max-width: 100%; }
+.bjjLinks a { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; padding: 8px 12px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--surface-3); color: var(--text); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.bjjLinks a:hover { background: var(--accent); color: var(--accent-ink); }
+.bjjLinks a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .bjjForm { display: grid; gap: 12px; }
 .bjjForm fieldset { border: 1px solid var(--border); padding: 10px; }
 .bjjVideoRow { display: grid; grid-template-columns: 1fr 2fr auto; align-items: end; gap: 8px; margin-bottom: 10px; }

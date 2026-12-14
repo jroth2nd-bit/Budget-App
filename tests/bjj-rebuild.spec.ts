@@ -113,6 +113,37 @@ test('manual moves default to unflagged and invalid backup cannot replace saved 
   expect(await page.evaluate(() => localStorage.getItem('mercy-ledger-v1'))).toBe(before);
 });
 
+test('review video buttons open labeled and unlabeled links without advancing', async ({ page, context }) => {
+  const state = tracker.emptyState();
+  const library = initialBjjData();
+  library.moves = [
+    { id: 'one', name: 'First move', position: 'Standing', type: 'Takedown', notes: '', links: [{ label: 'Side view', url: 'https://example.com/side' }, { label: '', url: 'https://example.com/other' }], blackLotus: false, lastReviewed: '', source: '' },
+    { id: 'two', name: 'Second move', position: 'Standing', type: 'Takedown', notes: '', links: [], blackLotus: false, lastReviewed: '', source: '' },
+  ];
+  state.bjjLibrary = library;
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.addInitScript(value => localStorage.setItem('mercy-ledger-v1', JSON.stringify(value)), state);
+  await context.route('https://example.com/**', route => route.fulfill({ contentType: 'text/html', body: 'Video' }));
+  await page.goto(address);
+  await page.locator('.overview-bjj').click();
+  await page.getByRole('button', { name: 'Start review' }).click();
+  const review = page.locator('.bjjReviewCard');
+  const labeled = review.getByRole('link', { name: 'Watch video: Side view (opens in a new tab)' });
+  await expect(labeled).toBeVisible();
+  await expect(review.getByRole('link', { name: 'Watch video (opens in a new tab)' })).toHaveAttribute('href', 'https://example.com/other');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const popupPromise = page.waitForEvent('popup');
+  await labeled.click();
+  const popup = await popupPromise;
+  await popup.waitForURL('https://example.com/side');
+  await expect(review.locator('h3')).toHaveText('First move');
+  await expect(review).toContainText('2 of 2 remaining');
+  await popup.close();
+  await page.getByRole('button', { name: 'Not reviewed' }).click();
+  await expect(review.locator('h3')).toHaveText('Second move');
+  await expect(review.getByRole('link', { name: /Watch video/ })).toHaveCount(0);
+});
+
 test('local BJJ backups restore and reject stale edits across tabs', async ({ context, page }) => {
   await page.goto(address);
   await page.locator('.overview-bjj').click();

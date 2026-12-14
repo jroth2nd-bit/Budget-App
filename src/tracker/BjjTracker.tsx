@@ -159,7 +159,7 @@ const BjjTracker = forwardRef<BjjTrackerHandle, { storage: TrackerStorage; onBel
             {active.source && <p className="bjjSource">{active.source}</p>}
             <p>Last reviewed: {active.lastReviewed || 'Never'}</p>
             {active.notes && <p className="bjjNotes">{active.notes}</p>}
-            {active.links.length > 0 && <ul className="bjjLinks">{active.links.map((link, index) => <li key={`${link.url}-${index}`}><a href={link.url} target="_blank" rel="noreferrer">{link.label || 'Video link'}</a></li>)}</ul>}
+            {active.links.length > 0 && <ul className="bjjLinks">{active.links.map((link, index) => <li key={`${link.url}-${index}`}><a href={link.url} target="_blank" rel="noreferrer" aria-label={`Watch video${link.label ? `: ${link.label}` : ''} (opens in a new tab)`}>Watch video{link.label && `: ${link.label}`}</a></li>)}</ul>}
             <div className="bjjActions"><button type="button" className="primary" onClick={() => advance(true)}>Reviewed</button><button type="button" onClick={() => advance(false)}>Not reviewed</button><button type="button" onClick={() => edit(active)}>Edit move</button></div>
           </> : <p>{sessionTotal ? 'Review complete. You have finished this filtered session.' : 'No moves match these filters.'}</p>}
         </div>}
